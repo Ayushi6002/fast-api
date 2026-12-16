@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Employee Manager</title>
+
+  <style>
+    /* ---------- Basic styling ---------- */
+    body {
+      font-family: Arial, sans-serif;
+      background: #f3f5f7;
+      margin: 0;
+      padding: 20px;
+      color: #222;
+    }
+
+    h1 { text-align: center; margin-bottom: 4px; }
+    .subtitle { text-align: center; color: #666; margin-top: 0; }
+
+    .box {
+      background: white;
+      max-width: 800px;
+      margin: 16px auto;
+      padding: 18px 22px;
+      border-radius: 8px;
+      border: 1px solid #dde2e6;
+    }
+
+    h2 { margin-top: 0; font-size: 20px; }
+
+    label { display: block; margin-top: 10px; font-size: 14px; }
+
+    input {
+      width: 100%;
+      padding: 8px;
+      margin-top: 4px;
+      border: 1px solid #bbb;
+      border-radius: 4px;
+      box-sizing: border-box;
+    }
+
+    button {
+      margin-top: 14px;
+      padding: 9px 18px;
+      background: #1f5f8b;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button:hover { background: #174a6d; }
+    button.red { background: #b03a2e; }
+    button.red:hover { background: #8e2e24; }
+
+    .hint { font-size: 12px; color: #777; }
+
+    /* message line (success / error) */
+    .msg { margin-top: 10px; font-weight: bold; }
+    .ok  { color: #1e7d32; }
+    .err { color: #b03a2e; }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; font-size: 14px; }
+    th { background: #eef1f4; }
+
+    .row { display: flex; gap: 10px; }
+    .row > div { flex: 1; }
+  </style>
+</head>
+
+<body>
+
+  <h1>Employee Manager</h1>
+  <p class="subtitle"></p>
+
+  <!-- ==================== 1. ADD EMPLOYEE ==================== -->
+  <div class="box">
+    <h2>1. Add Employee</h2>
+
+    <label>Name
+      <input type="text" id="add_name" placeholder="e.g. Rahul Sharma">
+    </label>
+    <label>Department
+      <input type="text" id="add_department" placeholder="e.g. IT">
+    </label>
+    <label>Salary
+      <input type="number" id="add_salary" placeholder="e.g. 50000">
+    </label>
+
+    <button onclick="addEmployee()">Add Employee</button>
+    <div id="add_msg" class="msg"></div>
+  </div>
+
+  <!-- ==================== 2. VIEW EMPLOYEES ==================== -->
+  <div class="box">
+    <h2>2. All Employees</h2>
+    <button onclick="loadEmployees()">Load Employees</button>
+    <div id="emp_table"></div>
+  </div>
+
+  <!-- ==================== 3. UPDATE EMPLOYEE ==================== -->
+  <div class="box">
+    <h2>3. Update Employee</h2>
+    <p class="hint"></p>
+
+    <label>Employee ID (required)
+      <input type="number" id="upd_id" placeholder="e.g. 102">
+    </label>
+
+    <div class="row">
+      <div>
+        <label>New Name
+          <input type="text" id="upd_name">
+        </label>
+      </div>
+      <div>
+        <label>New Department
+          <input type="text" id="upd_department">
+        </label>
+      </div>
+      <div>
+        <label>New Salary
+          <input type="number" id="upd_salary">
+        </label>
+      </div>
+    </div>
+
+    <button onclick="updateEmployee()">Update Employee</button>
+    <div id="upd_msg" class="msg"></div>
+  </div>
+
+  <!-- ==================== 4. DEACTIVATE EMPLOYEE ==================== -->
+  <div class="box">
+    <h2>4. Deactivate Employee</h2>
+
+    <label>Employee ID
+      <input type="number" id="deact_id" placeholder="e.g. 102">
+    </label>
+
+    <button class="red" onclick="deactivateEmployee()">Deactivate</button>
+    <div id="deact_msg" class="msg"></div>
+  </div>
+
+  <!-- ==================== 5. CREATE PROJECT ==================== -->
+  <div class="box">
+    <h2>5. Create Project</h2>
+
+    <label>Project Name
+      <input type="text" id="proj_name" placeholder="e.g. Website Redesign">
+    </label>
+    <label>Employee ID (optional)
+      <input type="number" id="proj_emp_id" placeholder="e.g. 102">
+    </label>
+
+    <button onclick="createProject()">Create Project</button>
+    <div id="proj_msg" class="msg"></div>
+  </div>
+
+  <!-- ==================== 6. PROJECT REPORT ==================== -->
+  <div class="box">
+    <h2>6. Project Report</h2>
+
+    <label>Search by project name (optional)
+      <input type="text" id="report_filter" placeholder="Khali chhodo to saare projects aayenge">
+    </label>
+
+    <button onclick="loadReport()">Show Report</button>
+    <div id="report_table"></div>
+  </div>
+
+
+  <script>
+    // Backend ka address (FastAPI jahan chal raha hai)
+    const BASE_URL = "http://127.0.0.1:8000";
+
+
+    // ---------- Helper: message dikhane ke liye ----------
+    function showMessage(elementId, text, isSuccess) {
+      const el = document.getElementById(elementId);
+      el.textContent = text;
+      el.className = "msg " + (isSuccess ? "ok" : "err");
+    }
+
+    // ---------- Helper: table banane ke liye ----------
+    // headings = ["ID", "Name", ...], rows = [[1, "Rahul", ...], ...]
+    function buildTable(headings, rows) {
+      if (rows.length === 0) {
+        return "<p>Koi data nahi mila.</p>";
+      }
+
+      let html = "<table><tr>";
+      for (const h of headings) {
+        html += "<th>" + h + "</th>";
+      }
+      html += "</tr>";
+
+      for (const row of rows) {
+        html += "<tr>";
+        for (const cell of row) {
+          // null ho to "-" dikhao
+          html += "<td>" + (cell === null ? "-" : cell) + "</td>";
+        }
+        html += "</tr>";
+      }
+
+      html += "</table>";
+      return html;
+    }
+
+
+    // ==================== 1. ADD EMPLOYEE ====================
+    async function addEmployee() {
+      const data = {
+        name: document.getElementById("add_name").value,
+        department: document.getElementById("add_department").value,
+        salary: Number(document.getElementById("add_salary").value)
+      };
+
+      const response = await fetch(BASE_URL + "/employees", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data)
+      });
+
+      const result = await response.json();
+
+      if (response.ok) {
+        showMessage("add_msg", result.message + " (ID: " + result.employee_id + ")", true);
+      } else {
+        showMessage("add_msg", "Error: data check karo (sab fields bharo)", false);
+      }
+    }
+
+
+    // ==================== 2. LOAD EMPLOYEES ====================
+    async function loadEmployees() {
+      const response = await fetch(BASE_URL + "/employees");
+      const result = await response.json();
+
+      // Backend SELECT * se rows deta hai: id, name, department, salary, is_active
+      const rows = result.employees;
+
+      document.getElementById("emp_table").innerHTML = buildTable(
+        ["ID", "Name", "Department", "Salary", "Active"],
+        rows
+      );
+    }
+
+
+    // ==================== 3. UPDATE EMPLOYEE ====================
+    async function updateEmployee() {
+      const id = document.getElementById("upd_id").value;
+
+      if (id === "") {
+        showMessage("upd_msg", "Employee ID daalna zaroori hai", false);
+        return;
+      }
+
+      // Sirf wahi fields bhejenge jo user ne bhari hain
+      const data = {};
+
+      const name = document.getElementById("upd_name").value;
+      const department = document.getElementById("upd_department").value;
+      const salary = document.getElementById("upd_salary").value;
+
+      if (name !== "")       data.name = name;
+      if (department !== "") data.department = department;
+      if (salary !== "")     data.salary = Number(salary);
+
+      const response = await fetch(BASE_URL + "/employees/" + id, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data)
+      });
+
+      const result = await response.json();
+
+      if (response.ok) {
+        showMessage("upd_msg", result.message + " | Updated: " + result.updated_fields.join(", "), true);
+      } else if (typeof result.detail === "string") {
+        showMessage("upd_msg", result.detail, false);
+      } else {
+        showMessage("upd_msg", "Invalid data (salary 0 se bada hona chahiye)", false);
+      }
+    }
+
+
+    // ==================== 4. DEACTIVATE EMPLOYEE ====================
+    async function deactivateEmployee() {
+      const id = document.getElementById("deact_id").value;
+
+      if (id === "") {
+        showMessage("deact_msg", "Employee ID daalna zaroori hai", false);
+        return;
+      }
+
+      const response = await fetch(BASE_URL + "/employees/deactivate/" + id, {
+        method: "POST"
+      });
+
+      const result = await response.json();
+
+      if (response.ok) {
+        showMessage("deact_msg", result.message, true);
+      } else {
+        showMessage("deact_msg", result.detail, false);
+      }
+    }
+
+
+    // ==================== 5. CREATE PROJECT ====================
+    async function createProject() {
+      const empId = document.getElementById("proj_emp_id").value;
+
+      const data = {
+        proj_name: document.getElementById("proj_name").value,
+        // emp_id optional hai: khali ho to null bhejo
+        emp_id: empId === "" ? null : Number(empId)
+      };
+
+      const response = await fetch(BASE_URL + "/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data)
+      });
+
+      const result = await response.json();
+
+      if (response.ok) {
+        showMessage("proj_msg", result.message + " (ID: " + result.project_id + ")", true);
+      } else {
+        showMessage("proj_msg", "Error: project name daalo, aur employee ID sahi do", false);
+      }
+    }
+
+
+    // ==================== 6. PROJECT REPORT ====================
+    async function loadReport() {
+      const filter = document.getElementById("report_filter").value;
+
+      // Filter ho to URL mein ?proj_name=... lagao
+      let url = BASE_URL + "/projects/reports";
+      if (filter !== "") {
+        url += "?proj_name=" + encodeURIComponent(filter);
+      }
+
+      const response = await fetch(url);
+      const result = await response.json();
+
+      document.getElementById("report_table").innerHTML = buildTable(
+        ["Project ID", "Project Name", "Emp ID", "Employee", "Department", "Active"],
+        result.projects
+      );
+    }
+  </script>
+
+</body>
+</html>
