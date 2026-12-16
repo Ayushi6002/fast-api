@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, EmailStr
 
 
 class Employee(BaseModel):
@@ -18,3 +18,9 @@ class Project(BaseModel):
     proj_name: str
     emp_id: int | None = None
     is_active: bool = True
+
+
+class UserRegister(BaseModel):
+    username: str = Field(min_length=3, max_length=50)
+    email: EmailStr
+    password: str = Field(min_length=8)

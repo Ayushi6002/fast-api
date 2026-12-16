@@ -1,32 +1,271 @@
 
-from fastapi import FastAPI, HTTPException
+import psycopg
 
-from models import Employee, EmployeeUpdate, Project
+from fastapi import FastAPI, HTTPException, Depends
+from fastapi.responses import FileResponse
+from fastapi.security import (
+    OAuth2PasswordRequestForm,
+    OAuth2PasswordBearer
+)
+
+from models import Employee, EmployeeUpdate, Project, UserRegister
 from database import get_connection
 
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-
-app = FastAPI()
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+from auth import (
+    hash_password,
+    verify_password,
+    create_access_token,
+    verify_access_token
 )
 
 
+app = FastAPI()
 
 
-# --------------------------------------------------
-# 1. CREATE EMPLOYEE
-# --------------------------------------------------
+# ==================================================
+# OAUTH2 CONFIGURATION
+# ==================================================
+
+oauth2_scheme = OAuth2PasswordBearer(
+    tokenUrl="/auth/login"
+)
+
+
+# ==================================================
+# AUTHENTICATION - VERIFY CURRENT USER
+# ==================================================
+
+def get_current_user(token: str = Depends(oauth2_scheme)):
+
+    # 1. Verify JWT
+    payload = verify_access_token(token)
+
+    if payload is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    # 2. Extract user ID
+    user_id = payload.get("sub")
+
+    if user_id is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid token payload"
+        )
+
+    try:
+        user_id = int(user_id)
+    except (ValueError, TypeError):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid user ID in token"
+        )
+
+    # 3. Check user in PostgreSQL
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute(
+            """
+            SELECT id, username, email, is_active
+            FROM users
+            WHERE id = %s
+            """,
+            (user_id,)
+        )
+
+        user = cursor.fetchone()
+
+        if user is None or not user[3]:
+            raise HTTPException(
+                status_code=401,
+                detail="User not found or inactive"
+            )
+
+        return {
+            "id": user[0],
+            "username": user[1],
+            "email": user[2]
+        }
+
+    finally:
+        cursor.close()
+        conn.close()
+
+
+# ==================================================
+# HOME - FRONTEND
+# ==================================================
+
 @app.get("/")
 def home():
     return FileResponse("employee_ui.html")
+
+
+# ==================================================
+# 1. USER REGISTRATION
+# ==================================================
+
+@app.post("/auth/register", status_code=201)
+def register_user(user: UserRegister):
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    try:
+
+        # Check existing username or email
+        cursor.execute(
+            """
+            SELECT id
+            FROM users
+            WHERE username = %s OR email = %s
+            """,
+            (user.username, user.email)
+        )
+
+        existing_user = cursor.fetchone()
+
+        if existing_user:
+            raise HTTPException(
+                status_code=409,
+                detail="Username or email already registered"
+            )
+
+        # Hash password
+        hashed_password = hash_password(user.password)
+
+        # Insert new user
+        cursor.execute(
+            """
+            INSERT INTO users (username, email, password_hash)
+            VALUES (%s, %s, %s)
+            RETURNING id, username, email
+            """,
+            (
+                user.username,
+                user.email,
+                hashed_password
+            )
+        )
+
+        new_user = cursor.fetchone()
+
+        conn.commit()
+
+        return {
+            "message": "User registered successfully",
+            "user": {
+                "id": new_user[0],
+                "username": new_user[1],
+                "email": new_user[2]
+            }
+        }
+
+    except psycopg.errors.UniqueViolation:
+        conn.rollback()
+
+        raise HTTPException(
+            status_code=409,
+            detail="Username or email already registered"
+        )
+
+    finally:
+        cursor.close()
+        conn.close()
+
+
+# ==================================================
+# 2. USER LOGIN
+# ==================================================
+
+@app.post("/auth/login")
+def login_user(
+    form_data: OAuth2PasswordRequestForm = Depends()
+):
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    try:
+
+        # Find user using username or email
+        cursor.execute(
+            """
+            SELECT id, username, email, password_hash, is_active
+            FROM users
+            WHERE username = %s OR email = %s
+            """,
+            (form_data.username, form_data.username)
+        )
+
+        user = cursor.fetchone()
+
+        if user is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid username/email or password",
+                headers={"WWW-Authenticate": "Bearer"}
+            )
+
+        # Check account status
+        if not user[4]:
+            raise HTTPException(
+                status_code=403,
+                detail="Account is inactive"
+            )
+
+        # Verify password
+        if not verify_password(
+            form_data.password,
+            user[3]
+        ):
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid username/email or password",
+                headers={"WWW-Authenticate": "Bearer"}
+            )
+
+        # Generate JWT
+        access_token = create_access_token(
+            data={"sub": str(user[0])}
+        )
+
+        return {
+            "access_token": access_token,
+            "token_type": "bearer"
+        }
+
+    finally:
+        cursor.close()
+        conn.close()
+
+
+# ==================================================
+# 3. GET CURRENT USER PROFILE
+# ==================================================
+
+@app.get("/auth/me")
+def get_my_profile(
+    current_user: dict = Depends(get_current_user)
+):
+    return current_user
+
+
+# ==================================================
+# 4. CREATE EMPLOYEE
+# PROTECTED API
+# ==================================================
+
 @app.post("/employees")
-def create_employee(employee: Employee):
+def create_employee(
+    employee: Employee,
+    current_user: dict = Depends(get_current_user)
+):
 
     conn = get_connection()
     cursor = conn.cursor()
@@ -47,6 +286,7 @@ def create_employee(employee: Employee):
         )
 
         new_employee_id = cursor.fetchone()[0]
+
         conn.commit()
 
         return {
@@ -59,36 +299,49 @@ def create_employee(employee: Employee):
         conn.close()
 
 
-# --------------------------------------------------
-# 2. GET ALL EMPLOYEES
-# --------------------------------------------------
+# ==================================================
+# 5. GET ALL EMPLOYEES
+# PROTECTED API
+# ==================================================
 
 @app.get("/employees")
-def get_employees():
+def get_employees(
+    current_user: dict = Depends(get_current_user)
+):
 
     conn = get_connection()
     cursor = conn.cursor()
 
     try:
-        cursor.execute("SELECT * FROM employees")
+        cursor.execute(
+            "SELECT * FROM employees"
+        )
 
         employees = cursor.fetchall()
 
-        return {"employees": employees}
+        return {
+            "employees": employees
+        }
 
     finally:
         cursor.close()
         conn.close()
 
 
-# --------------------------------------------------
-# 3. UPDATE EMPLOYEE
-# --------------------------------------------------
+# ==================================================
+# 6. UPDATE EMPLOYEE
+# POST METHOD AS REQUIRED
+# PROTECTED API
+# ==================================================
 
-@app.patch("/employees/{employee_id}")
-def update_employee(employee_id: int, employee: EmployeeUpdate):
+@app.post("/employees/update/{employee_id}")
+def update_employee(
+    employee_id: int,
+    employee: EmployeeUpdate,
+    current_user: dict = Depends(get_current_user)
+):
 
-    # Sirf wahi fields jo client ne bheje
+    # Get only fields provided by the client
     update_data = employee.model_dump(exclude_unset=True)
 
     if not update_data:
@@ -97,13 +350,20 @@ def update_employee(employee_id: int, employee: EmployeeUpdate):
             detail="No fields provided to update"
         )
 
-    # Safety: sirf allowed columns hi query mein jaaye
+    # Allow only specific columns
     allowed_fields = {"name", "department", "salary"}
-    if not set(update_data).issubset(allowed_fields):
-        raise HTTPException(status_code=400, detail="Invalid field in request")
 
-    # "name = %s, salary = %s" jaisa string banao
-    set_clause = ", ".join(f"{field} = %s" for field in update_data)
+    if not set(update_data).issubset(allowed_fields):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid field in request"
+        )
+
+    # Build SQL update statement
+    set_clause = ", ".join(
+        f"{field} = %s" for field in update_data
+    )
+
     values = list(update_data.values()) + [employee_id]
 
     conn = get_connection()
@@ -139,12 +399,19 @@ def update_employee(employee_id: int, employee: EmployeeUpdate):
     finally:
         cursor.close()
         conn.close()
-# --------------------------------------------------
-# 4. SOFT DELETE / DEACTIVATE EMPLOYEE
-# --------------------------------------------------
+
+
+# ==================================================
+# 7. DEACTIVATE EMPLOYEE
+# SOFT DELETE
+# PROTECTED API
+# ==================================================
 
 @app.post("/employees/deactivate/{employee_id}")
-def deactivate_employee(employee_id: int):
+def deactivate_employee(
+    employee_id: int,
+    current_user: dict = Depends(get_current_user)
+):
 
     conn = get_connection()
     cursor = conn.cursor()
@@ -180,12 +447,16 @@ def deactivate_employee(employee_id: int):
         conn.close()
 
 
-# --------------------------------------------------
-# 5. CREATE PROJECT
-# --------------------------------------------------
+# ==================================================
+# 8. CREATE PROJECT
+# PROTECTED API
+# ==================================================
 
 @app.post("/projects")
-def create_project(project: Project):
+def create_project(
+    project: Project,
+    current_user: dict = Depends(get_current_user)
+):
 
     conn = get_connection()
     cursor = conn.cursor()
@@ -205,6 +476,7 @@ def create_project(project: Project):
         )
 
         new_project_id = cursor.fetchone()[0]
+
         conn.commit()
 
         return {
@@ -217,12 +489,17 @@ def create_project(project: Project):
         conn.close()
 
 
-# --------------------------------------------------
-# 6. PROJECT REPORT WITH OPTIONAL FILTER
-# --------------------------------------------------
+# ==================================================
+# 9. PROJECT REPORT
+# OPTIONAL PROJECT NAME FILTER
+# PROTECTED API
+# ==================================================
 
 @app.get("/projects/reports")
-def get_project_report(proj_name: str | None = None):
+def get_project_report(
+    proj_name: str | None = None,
+    current_user: dict = Depends(get_current_user)
+):
 
     conn = get_connection()
     cursor = conn.cursor()
@@ -254,7 +531,9 @@ def get_project_report(proj_name: str | None = None):
 
         projects = cursor.fetchall()
 
-        return {"projects": projects}
+        return {
+            "projects": projects
+        }
 
     finally:
         cursor.close()

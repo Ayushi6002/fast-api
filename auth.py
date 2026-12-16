@@ -1,16 +1,13 @@
+
 from datetime import datetime, timedelta, timezone
 import os
-import jwt 
+
+import jwt
 from pwdlib import PasswordHash
 from dotenv import load_dotenv
 
 
-
-SECRET_KEY = "29May2006*"
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
-
-password_hash = PasswordHash.recommended()
+# Load environment variables
 load_dotenv()
 
 SECRET_KEY = os.getenv("SECRET_KEY")
@@ -18,27 +15,42 @@ SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY:
     raise RuntimeError("SECRET_KEY is missing!")
 
-def hash_password(password:str):
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 30
+
+# Password hashing configuration
+password_hash = PasswordHash.recommended()
+
+
+# 1. Hash password
+def hash_password(password: str):
     return password_hash.hash(password)
 
-def verify_password(password: str, hashed_password:str):
+
+# 2. Verify password
+def verify_password(password: str, hashed_password: str):
     return password_hash.verify(password, hashed_password)
 
-def create_access_token(data:dict):
+
+# 3. Generate JWT access token
+def create_access_token(data: dict):
     to_encode = data.copy()
 
     expire = datetime.now(timezone.utc) + timedelta(
-        minutes = ACCESS_TOKEN_EXPIRE_MINUTES
+        minutes=ACCESS_TOKEN_EXPIRE_MINUTES
     )
 
-    to_encode.update({"exp":expire})
+    to_encode.update({"exp": expire})
+
     return jwt.encode(
         to_encode,
         SECRET_KEY,
-        algorithms = [ALGORITHM]
+        algorithm=ALGORITHM
     )
 
-def verify_access_token(token:str):
+
+# 4. Verify JWT access token
+def verify_access_token(token: str):
     try:
         payload = jwt.decode(
             token,
@@ -46,8 +58,7 @@ def verify_access_token(token:str):
             algorithms=[ALGORITHM]
         )
 
-        return payload 
+        return payload
 
-        except jwt.InvalidTokenError:
-            return None
-
+    except jwt.InvalidTokenError:
+        return None

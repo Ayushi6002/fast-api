@@ -1,360 +1,1052 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Employee Manager</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Employee Manager</title>
 
-  <style>
-    /* ---------- Basic styling ---------- */
-    body {
-      font-family: Arial, sans-serif;
-      background: #f3f5f7;
-      margin: 0;
-      padding: 20px;
-      color: #222;
-    }
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f5f7;
+            margin: 0;
+            padding: 20px;
+            color: #222;
+        }
 
-    h1 { text-align: center; margin-bottom: 4px; }
-    .subtitle { text-align: center; color: #666; margin-top: 0; }
+        h1, .subtitle {
+            text-align: center;
+        }
 
-    .box {
-      background: white;
-      max-width: 800px;
-      margin: 16px auto;
-      padding: 18px 22px;
-      border-radius: 8px;
-      border: 1px solid #dde2e6;
-    }
+        .subtitle {
+            color: #666;
+        }
 
-    h2 { margin-top: 0; font-size: 20px; }
+        .box {
+            background: white;
+            max-width: 800px;
+            margin: 16px auto;
+            padding: 18px 22px;
+            border-radius: 8px;
+            border: 1px solid #dde2e6;
+        }
 
-    label { display: block; margin-top: 10px; font-size: 14px; }
+        h2 {
+            margin-top: 0;
+            font-size: 20px;
+        }
 
-    input {
-      width: 100%;
-      padding: 8px;
-      margin-top: 4px;
-      border: 1px solid #bbb;
-      border-radius: 4px;
-      box-sizing: border-box;
-    }
+        label {
+            display: block;
+            margin-top: 10px;
+            font-size: 14px;
+        }
 
-    button {
-      margin-top: 14px;
-      padding: 9px 18px;
-      background: #1f5f8b;
-      color: white;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      font-size: 14px;
-    }
-    button:hover { background: #174a6d; }
-    button.red { background: #b03a2e; }
-    button.red:hover { background: #8e2e24; }
+        input {
+            width: 100%;
+            padding: 9px;
+            margin-top: 4px;
+            border: 1px solid #bbb;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
 
-    .hint { font-size: 12px; color: #777; }
+        button {
+            margin-top: 14px;
+            padding: 9px 18px;
+            background: #1f5f8b;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
 
-    /* message line (success / error) */
-    .msg { margin-top: 10px; font-weight: bold; }
-    .ok  { color: #1e7d32; }
-    .err { color: #b03a2e; }
+        button:hover {
+            background: #174a6d;
+        }
 
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; font-size: 14px; }
-    th { background: #eef1f4; }
+        button.red {
+            background: #b03a2e;
+        }
 
-    .row { display: flex; gap: 10px; }
-    .row > div { flex: 1; }
-  </style>
+        button.red:hover {
+            background: #8e2e24;
+        }
+
+        button.secondary {
+            background: #555;
+        }
+
+        .msg {
+            margin-top: 10px;
+            font-weight: bold;
+        }
+
+        .ok {
+            color: #1e7d32;
+        }
+
+        .err {
+            color: #b03a2e;
+        }
+
+        .hint {
+            font-size: 12px;
+            color: #777;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 12px;
+        }
+
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+            font-size: 14px;
+        }
+
+        th {
+            background: #eef1f4;
+        }
+
+        .row {
+            display: flex;
+            gap: 10px;
+        }
+
+        .row > div {
+            flex: 1;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .auth-box {
+            max-width: 450px;
+        }
+
+        .auth-switch {
+            color: #1f5f8b;
+            cursor: pointer;
+            text-decoration: underline;
+        }
+
+        .topbar {
+            max-width: 800px;
+            margin: 16px auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+    </style>
 </head>
 
 <body>
 
-  <h1>Employee Manager</h1>
-  <p class="subtitle"></p>
+    <h1>Employee Manager</h1>
+    <p class="subtitle">Secure Employee and Project Management System</p>
 
-  <!-- ==================== 1. ADD EMPLOYEE ==================== -->
-  <div class="box">
-    <h2>1. Add Employee</h2>
 
-    <label>Name
-      <input type="text" id="add_name" placeholder="e.g. Rahul Sharma">
-    </label>
-    <label>Department
-      <input type="text" id="add_department" placeholder="e.g. IT">
-    </label>
-    <label>Salary
-      <input type="number" id="add_salary" placeholder="e.g. 50000">
-    </label>
+    <!-- =========================================
+         1. REGISTRATION
+    ========================================== -->
 
-    <button onclick="addEmployee()">Add Employee</button>
-    <div id="add_msg" class="msg"></div>
-  </div>
+    <div class="box auth-box" id="register_section">
 
-  <!-- ==================== 2. VIEW EMPLOYEES ==================== -->
-  <div class="box">
-    <h2>2. All Employees</h2>
-    <button onclick="loadEmployees()">Load Employees</button>
-    <div id="emp_table"></div>
-  </div>
+        <h2>Create Account</h2>
 
-  <!-- ==================== 3. UPDATE EMPLOYEE ==================== -->
-  <div class="box">
-    <h2>3. Update Employee</h2>
-    <p class="hint"></p>
+        <label>Username</label>
+        <input type="text" id="reg_username" placeholder="Enter username">
 
-    <label>Employee ID (required)
-      <input type="number" id="upd_id" placeholder="e.g. 102">
-    </label>
+        <label>Email</label>
+        <input type="email" id="reg_email" placeholder="Enter email">
 
-    <div class="row">
-      <div>
-        <label>New Name
-          <input type="text" id="upd_name">
-        </label>
-      </div>
-      <div>
-        <label>New Department
-          <input type="text" id="upd_department">
-        </label>
-      </div>
-      <div>
-        <label>New Salary
-          <input type="number" id="upd_salary">
-        </label>
-      </div>
+        <label>Password</label>
+        <input type="password" id="reg_password" placeholder="Minimum 8 characters">
+
+        <button onclick="registerUser()">Register</button>
+
+        <div id="reg_msg" class="msg"></div>
+
+        <p>
+            Already registered?
+            <span class="auth-switch" onclick="showLogin()">
+                Login here
+            </span>
+        </p>
+
     </div>
 
-    <button onclick="updateEmployee()">Update Employee</button>
-    <div id="upd_msg" class="msg"></div>
-  </div>
 
-  <!-- ==================== 4. DEACTIVATE EMPLOYEE ==================== -->
-  <div class="box">
-    <h2>4. Deactivate Employee</h2>
+    <!-- =========================================
+         2. LOGIN
+    ========================================== -->
 
-    <label>Employee ID
-      <input type="number" id="deact_id" placeholder="e.g. 102">
-    </label>
+    <div class="box auth-box hidden" id="login_section">
 
-    <button class="red" onclick="deactivateEmployee()">Deactivate</button>
-    <div id="deact_msg" class="msg"></div>
-  </div>
+        <h2>Login</h2>
 
-  <!-- ==================== 5. CREATE PROJECT ==================== -->
-  <div class="box">
-    <h2>5. Create Project</h2>
+        <label>Username or Email</label>
+        <input type="text" id="login_username" placeholder="Enter username or email">
 
-    <label>Project Name
-      <input type="text" id="proj_name" placeholder="e.g. Website Redesign">
-    </label>
-    <label>Employee ID (optional)
-      <input type="number" id="proj_emp_id" placeholder="e.g. 102">
-    </label>
+        <label>Password</label>
+        <input type="password" id="login_password" placeholder="Enter password">
 
-    <button onclick="createProject()">Create Project</button>
-    <div id="proj_msg" class="msg"></div>
-  </div>
+        <button onclick="loginUser()">Login</button>
 
-  <!-- ==================== 6. PROJECT REPORT ==================== -->
-  <div class="box">
-    <h2>6. Project Report</h2>
+        <div id="login_msg" class="msg"></div>
 
-    <label>Search by project name (optional)
-      <input type="text" id="report_filter" placeholder="Khali chhodo to saare projects aayenge">
-    </label>
+        <p>
+            Don't have an account?
+            <span class="auth-switch" onclick="showRegister()">
+                Register here
+            </span>
+        </p>
 
-    <button onclick="loadReport()">Show Report</button>
-    <div id="report_table"></div>
-  </div>
+    </div>
 
 
-  <script>
-    // Backend ka address (FastAPI jahan chal raha hai)
-    const BASE_URL = "http://127.0.0.1:8000";
+    <!-- =========================================
+         3. EMPLOYEE DASHBOARD
+    ========================================== -->
+
+    <div id="dashboard" class="hidden">
+
+        <div class="topbar">
+
+            <div>
+                <strong id="welcome_user">Welcome!</strong>
+            </div>
+
+            <button class="red" onclick="logoutUser()">Logout</button>
+
+        </div>
 
 
-    // ---------- Helper: message dikhane ke liye ----------
-    function showMessage(elementId, text, isSuccess) {
-      const el = document.getElementById(elementId);
-      el.textContent = text;
-      el.className = "msg " + (isSuccess ? "ok" : "err");
-    }
+        <!-- ADD EMPLOYEE -->
 
-    // ---------- Helper: table banane ke liye ----------
-    // headings = ["ID", "Name", ...], rows = [[1, "Rahul", ...], ...]
-    function buildTable(headings, rows) {
-      if (rows.length === 0) {
-        return "<p>Koi data nahi mila.</p>";
-      }
+        <div class="box">
 
-      let html = "<table><tr>";
-      for (const h of headings) {
-        html += "<th>" + h + "</th>";
-      }
-      html += "</tr>";
+            <h2>1. Add Employee</h2>
 
-      for (const row of rows) {
-        html += "<tr>";
-        for (const cell of row) {
-          // null ho to "-" dikhao
-          html += "<td>" + (cell === null ? "-" : cell) + "</td>";
+            <label>Name</label>
+            <input type="text" id="add_name" placeholder="e.g. Rahul Sharma">
+
+            <label>Department</label>
+            <input type="text" id="add_department" placeholder="e.g. IT">
+
+            <label>Salary</label>
+            <input type="number" id="add_salary" placeholder="e.g. 50000">
+
+            <button onclick="addEmployee()">Add Employee</button>
+
+            <div id="add_msg" class="msg"></div>
+
+        </div>
+
+
+        <!-- VIEW EMPLOYEES -->
+
+        <div class="box">
+
+            <h2>2. All Employees</h2>
+
+            <button onclick="loadEmployees()">Load Employees</button>
+
+            <div id="emp_table"></div>
+
+        </div>
+
+
+        <!-- UPDATE EMPLOYEE -->
+
+        <div class="box">
+
+            <h2>3. Update Employee</h2>
+
+            <p class="hint">
+                Enter the employee ID and only the fields you want to update.
+            </p>
+
+            <label>Employee ID</label>
+            <input type="number" id="upd_id" placeholder="e.g. 102">
+
+            <div class="row">
+
+                <div>
+                    <label>New Name</label>
+                    <input type="text" id="upd_name">
+                </div>
+
+                <div>
+                    <label>New Department</label>
+                    <input type="text" id="upd_department">
+                </div>
+
+                <div>
+                    <label>New Salary</label>
+                    <input type="number" id="upd_salary">
+                </div>
+
+            </div>
+
+            <button onclick="updateEmployee()">Update Employee</button>
+
+            <div id="upd_msg" class="msg"></div>
+
+        </div>
+
+
+        <!-- DEACTIVATE EMPLOYEE -->
+
+        <div class="box">
+
+            <h2>4. Deactivate Employee</h2>
+
+            <label>Employee ID</label>
+            <input type="number" id="deact_id" placeholder="e.g. 102">
+
+            <button class="red" onclick="deactivateEmployee()">
+                Deactivate
+            </button>
+
+            <div id="deact_msg" class="msg"></div>
+
+        </div>
+
+
+        <!-- CREATE PROJECT -->
+
+        <div class="box">
+
+            <h2>5. Create Project</h2>
+
+            <label>Project Name</label>
+            <input type="text" id="proj_name" placeholder="e.g. Website Redesign">
+
+            <label>Employee ID (optional)</label>
+            <input type="number" id="proj_emp_id" placeholder="e.g. 102">
+
+            <button onclick="createProject()">Create Project</button>
+
+            <div id="proj_msg" class="msg"></div>
+
+        </div>
+
+
+        <!-- PROJECT REPORT -->
+
+        <div class="box">
+
+            <h2>6. Project Report</h2>
+
+            <label>Search by Project Name (optional)</label>
+            <input type="text" id="report_filter" placeholder="Leave empty to show all projects">
+
+            <button onclick="loadReport()">Show Report</button>
+
+            <div id="report_table"></div>
+
+        </div>
+
+    </div>
+
+
+    <script>
+
+        // =========================================
+        // BACKEND CONFIGURATION
+        // =========================================
+
+        const BASE_URL = "http://127.0.0.1:8000";
+
+        let accessToken = sessionStorage.getItem("access_token");
+
+
+        // =========================================
+        // HELPER FUNCTIONS
+        // =========================================
+
+        function showMessage(elementId, text, isSuccess) {
+
+            const element = document.getElementById(elementId);
+
+            element.textContent = text;
+
+            element.className = "msg " + (isSuccess ? "ok" : "err");
         }
-        html += "</tr>";
-      }
-
-      html += "</table>";
-      return html;
-    }
 
 
-    // ==================== 1. ADD EMPLOYEE ====================
-    async function addEmployee() {
-      const data = {
-        name: document.getElementById("add_name").value,
-        department: document.getElementById("add_department").value,
-        salary: Number(document.getElementById("add_salary").value)
-      };
+        function escapeHTML(value) {
 
-      const response = await fetch(BASE_URL + "/employees", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data)
-      });
-
-      const result = await response.json();
-
-      if (response.ok) {
-        showMessage("add_msg", result.message + " (ID: " + result.employee_id + ")", true);
-      } else {
-        showMessage("add_msg", "Error: data check karo (sab fields bharo)", false);
-      }
-    }
+            return String(value ?? "-").replace(/[&<>"']/g, char => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;"
+            })[char]);
+        }
 
 
-    // ==================== 2. LOAD EMPLOYEES ====================
-    async function loadEmployees() {
-      const response = await fetch(BASE_URL + "/employees");
-      const result = await response.json();
+        function buildTable(headings, rows) {
 
-      // Backend SELECT * se rows deta hai: id, name, department, salary, is_active
-      const rows = result.employees;
+            if (!rows || rows.length === 0) {
+                return "<p>No data found.</p>";
+            }
 
-      document.getElementById("emp_table").innerHTML = buildTable(
-        ["ID", "Name", "Department", "Salary", "Active"],
-        rows
-      );
-    }
+            let html = "<table><tr>";
 
+            for (const heading of headings) {
+                html += "<th>" + escapeHTML(heading) + "</th>";
+            }
 
-    // ==================== 3. UPDATE EMPLOYEE ====================
-    async function updateEmployee() {
-      const id = document.getElementById("upd_id").value;
+            html += "</tr>";
 
-      if (id === "") {
-        showMessage("upd_msg", "Employee ID daalna zaroori hai", false);
-        return;
-      }
+            for (const row of rows) {
 
-      // Sirf wahi fields bhejenge jo user ne bhari hain
-      const data = {};
+                html += "<tr>";
 
-      const name = document.getElementById("upd_name").value;
-      const department = document.getElementById("upd_department").value;
-      const salary = document.getElementById("upd_salary").value;
+                for (const cell of row) {
+                    html += "<td>" + escapeHTML(cell) + "</td>";
+                }
 
-      if (name !== "")       data.name = name;
-      if (department !== "") data.department = department;
-      if (salary !== "")     data.salary = Number(salary);
+                html += "</tr>";
+            }
 
-      const response = await fetch(BASE_URL + "/employees/" + id, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data)
-      });
+            html += "</table>";
 
-      const result = await response.json();
-
-      if (response.ok) {
-        showMessage("upd_msg", result.message + " | Updated: " + result.updated_fields.join(", "), true);
-      } else if (typeof result.detail === "string") {
-        showMessage("upd_msg", result.detail, false);
-      } else {
-        showMessage("upd_msg", "Invalid data (salary 0 se bada hona chahiye)", false);
-      }
-    }
+            return html;
+        }
 
 
-    // ==================== 4. DEACTIVATE EMPLOYEE ====================
-    async function deactivateEmployee() {
-      const id = document.getElementById("deact_id").value;
+        // =========================================
+        // COMMON AUTHENTICATED API REQUEST
+        // =========================================
 
-      if (id === "") {
-        showMessage("deact_msg", "Employee ID daalna zaroori hai", false);
-        return;
-      }
+        async function apiRequest(url, options = {}) {
 
-      const response = await fetch(BASE_URL + "/employees/deactivate/" + id, {
-        method: "POST"
-      });
+            if (!accessToken) {
+                logoutUser();
+                throw new Error("Please login first.");
+            }
 
-      const result = await response.json();
+            const headers = {
+                ...(options.headers || {}),
+                "Authorization": "Bearer " + accessToken
+            };
 
-      if (response.ok) {
-        showMessage("deact_msg", result.message, true);
-      } else {
-        showMessage("deact_msg", result.detail, false);
-      }
-    }
+            const response = await fetch(url, {
+                ...options,
+                headers
+            });
 
+            if (response.status === 401) {
 
-    // ==================== 5. CREATE PROJECT ====================
-    async function createProject() {
-      const empId = document.getElementById("proj_emp_id").value;
+                logoutUser();
 
-      const data = {
-        proj_name: document.getElementById("proj_name").value,
-        // emp_id optional hai: khali ho to null bhejo
-        emp_id: empId === "" ? null : Number(empId)
-      };
+                throw new Error("Session expired. Please login again.");
+            }
 
-      const response = await fetch(BASE_URL + "/projects", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data)
-      });
-
-      const result = await response.json();
-
-      if (response.ok) {
-        showMessage("proj_msg", result.message + " (ID: " + result.project_id + ")", true);
-      } else {
-        showMessage("proj_msg", "Error: project name daalo, aur employee ID sahi do", false);
-      }
-    }
+            return response;
+        }
 
 
-    // ==================== 6. PROJECT REPORT ====================
-    async function loadReport() {
-      const filter = document.getElementById("report_filter").value;
+        // =========================================
+        // SCREEN MANAGEMENT
+        // =========================================
 
-      // Filter ho to URL mein ?proj_name=... lagao
-      let url = BASE_URL + "/projects/reports";
-      if (filter !== "") {
-        url += "?proj_name=" + encodeURIComponent(filter);
-      }
+        function showLogin() {
 
-      const response = await fetch(url);
-      const result = await response.json();
+            document.getElementById("register_section").classList.add("hidden");
 
-      document.getElementById("report_table").innerHTML = buildTable(
-        ["Project ID", "Project Name", "Emp ID", "Employee", "Department", "Active"],
-        result.projects
-      );
-    }
-  </script>
+            document.getElementById("login_section").classList.remove("hidden");
+
+            document.getElementById("dashboard").classList.add("hidden");
+        }
+
+
+        function showRegister() {
+
+            document.getElementById("login_section").classList.add("hidden");
+
+            document.getElementById("register_section").classList.remove("hidden");
+
+            document.getElementById("dashboard").classList.add("hidden");
+        }
+
+
+        function showDashboard(user) {
+
+            document.getElementById("register_section").classList.add("hidden");
+
+            document.getElementById("login_section").classList.add("hidden");
+
+            document.getElementById("dashboard").classList.remove("hidden");
+
+            document.getElementById("welcome_user").textContent =
+                "Welcome, " + user.username + "!";
+
+        }
+
+
+        // =========================================
+        // USER REGISTRATION
+        // =========================================
+
+        async function registerUser() {
+
+            const data = {
+
+                username: document.getElementById("reg_username").value.trim(),
+
+                email: document.getElementById("reg_email").value.trim(),
+
+                password: document.getElementById("reg_password").value
+
+            };
+
+            if (!data.username || !data.email || !data.password) {
+
+                showMessage("reg_msg", "Please fill all fields.", false);
+
+                return;
+            }
+
+            try {
+
+                const response = await fetch(BASE_URL + "/auth/register", {
+
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+
+                    body: JSON.stringify(data)
+
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+
+                    showMessage(
+                        "reg_msg",
+                        "Registration successful! Please login.",
+                        true
+                    );
+
+                    document.getElementById("login_username").value = data.username;
+
+                    setTimeout(showLogin, 1000);
+
+                } else {
+
+                    showMessage(
+                        "reg_msg",
+                        result.detail || "Registration failed.",
+                        false
+                    );
+
+                }
+
+            } catch (error) {
+
+                showMessage("reg_msg", error.message, false);
+
+            }
+
+        }
+
+
+        // =========================================
+        // USER LOGIN
+        // =========================================
+
+        async function loginUser() {
+
+            const username = document.getElementById("login_username").value.trim();
+
+            const password = document.getElementById("login_password").value;
+
+            if (!username || !password) {
+
+                showMessage("login_msg", "Enter username and password.", false);
+
+                return;
+            }
+
+            try {
+
+                // OAuth2PasswordRequestForm expects form-urlencoded data
+
+                const formData = new URLSearchParams();
+
+                formData.append("username", username);
+
+                formData.append("password", password);
+
+                formData.append("grant_type", "password");
+
+                const response = await fetch(BASE_URL + "/auth/login", {
+
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type": "application/x-www-form-urlencoded"
+                    },
+
+                    body: formData
+
+                });
+
+                const result = await response.json();
+
+                if (!response.ok) {
+
+                    showMessage(
+                        "login_msg",
+                        result.detail || "Login failed.",
+                        false
+                    );
+
+                    return;
+                }
+
+                // Store JWT for this browser tab session
+
+                accessToken = result.access_token;
+
+                sessionStorage.setItem("access_token", accessToken);
+
+                // Get authenticated user details
+
+                const profileResponse = await apiRequest(BASE_URL + "/auth/me");
+
+                const user = await profileResponse.json();
+
+                showDashboard(user);
+
+            } catch (error) {
+
+                showMessage("login_msg", error.message, false);
+
+            }
+
+        }
+
+
+        // =========================================
+        // USER LOGOUT
+        // =========================================
+
+        function logoutUser() {
+
+            accessToken = null;
+
+            sessionStorage.removeItem("access_token");
+
+            document.getElementById("dashboard").classList.add("hidden");
+
+            document.getElementById("login_section").classList.remove("hidden");
+
+            document.getElementById("register_section").classList.add("hidden");
+
+            document.getElementById("login_password").value = "";
+
+            showMessage("login_msg", "You have been logged out.", true);
+
+        }
+
+
+        // =========================================
+        // 1. ADD EMPLOYEE
+        // =========================================
+
+        async function addEmployee() {
+
+            const data = {
+
+                name: document.getElementById("add_name").value,
+
+                department: document.getElementById("add_department").value,
+
+                salary: Number(document.getElementById("add_salary").value),
+
+                is_active: true
+
+            };
+
+            try {
+
+                const response = await apiRequest(BASE_URL + "/employees", {
+
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+
+                    body: JSON.stringify(data)
+
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+
+                    showMessage(
+                        "add_msg",
+                        result.message + " (ID: " + result.employee_id + ")",
+                        true
+                    );
+
+                } else {
+
+                    showMessage(
+                        "add_msg",
+                        result.detail || "Unable to add employee.",
+                        false
+                    );
+
+                }
+
+            } catch (error) {
+
+                showMessage("add_msg", error.message, false);
+
+            }
+
+        }
+
+
+        // =========================================
+        // 2. LOAD EMPLOYEES
+        // =========================================
+
+        async function loadEmployees() {
+
+            try {
+
+                const response = await apiRequest(BASE_URL + "/employees");
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(result.detail || "Unable to load employees.");
+                }
+
+                document.getElementById("emp_table").innerHTML = buildTable(
+
+                    ["ID", "Name", "Department", "Salary", "Active"],
+
+                    result.employees
+
+                );
+
+            } catch (error) {
+
+                document.getElementById("emp_table").textContent = error.message;
+
+            }
+
+        }
+
+
+        // =========================================
+        // 3. UPDATE EMPLOYEE
+        // POST METHOD
+        // =========================================
+
+        async function updateEmployee() {
+
+            const id = document.getElementById("upd_id").value;
+
+            if (!id) {
+
+                showMessage("upd_msg", "Employee ID is required.", false);
+
+                return;
+            }
+
+            const data = {};
+
+            const name = document.getElementById("upd_name").value;
+
+            const department = document.getElementById("upd_department").value;
+
+            const salary = document.getElementById("upd_salary").value;
+
+            if (name !== "") {
+                data.name = name;
+            }
+
+            if (department !== "") {
+                data.department = department;
+            }
+
+            if (salary !== "") {
+                data.salary = Number(salary);
+            }
+
+            if (Object.keys(data).length === 0) {
+
+                showMessage("upd_msg", "Enter at least one field to update.", false);
+
+                return;
+            }
+
+            try {
+
+                const response = await apiRequest(
+                    BASE_URL + "/employees/update/" + id,
+                    {
+                        method: "POST",
+
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+
+                        body: JSON.stringify(data)
+                    }
+                );
+
+                const result = await response.json();
+
+                if (response.ok) {
+
+                    showMessage(
+                        "upd_msg",
+                        result.message + " | Updated: " + result.updated_fields.join(", "),
+                        true
+                    );
+
+                } else {
+
+                    showMessage(
+                        "upd_msg",
+                        result.detail || "Update failed.",
+                        false
+                    );
+
+                }
+
+            } catch (error) {
+
+                showMessage("upd_msg", error.message, false);
+
+            }
+
+        }
+
+
+        // =========================================
+        // 4. DEACTIVATE EMPLOYEE
+        // =========================================
+
+        async function deactivateEmployee() {
+
+            const id = document.getElementById("deact_id").value;
+
+            if (!id) {
+
+                showMessage("deact_msg", "Employee ID is required.", false);
+
+                return;
+            }
+
+            try {
+
+                const response = await apiRequest(
+                    BASE_URL + "/employees/deactivate/" + id,
+                    {
+                        method: "POST"
+                    }
+                );
+
+                const result = await response.json();
+
+                if (response.ok) {
+
+                    showMessage("deact_msg", result.message, true);
+
+                } else {
+
+                    showMessage(
+                        "deact_msg",
+                        result.detail || "Deactivation failed.",
+                        false
+                    );
+
+                }
+
+            } catch (error) {
+
+                showMessage("deact_msg", error.message, false);
+
+            }
+
+        }
+
+
+        // =========================================
+        // 5. CREATE PROJECT
+        // =========================================
+
+        async function createProject() {
+
+            const empId = document.getElementById("proj_emp_id").value;
+
+            const data = {
+
+                proj_name: document.getElementById("proj_name").value,
+
+                emp_id: empId === "" ? null : Number(empId),
+
+                is_active: true
+
+            };
+
+            try {
+
+                const response = await apiRequest(BASE_URL + "/projects", {
+
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+
+                    body: JSON.stringify(data)
+
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+
+                    showMessage(
+                        "proj_msg",
+                        result.message + " (ID: " + result.project_id + ")",
+                        true
+                    );
+
+                } else {
+
+                    showMessage(
+                        "proj_msg",
+                        result.detail || "Project creation failed.",
+                        false
+                    );
+
+                }
+
+            } catch (error) {
+
+                showMessage("proj_msg", error.message, false);
+
+            }
+
+        }
+
+
+        // =========================================
+        // 6. PROJECT REPORT
+        // =========================================
+
+        async function loadReport() {
+
+            const filter = document.getElementById("report_filter").value;
+
+            let url = BASE_URL + "/projects/reports";
+
+            if (filter !== "") {
+
+                url += "?proj_name=" + encodeURIComponent(filter);
+
+            }
+
+            try {
+
+                const response = await apiRequest(url);
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(result.detail || "Unable to load report.");
+                }
+
+                document.getElementById("report_table").innerHTML = buildTable(
+
+                    [
+                        "Project ID",
+                        "Project Name",
+                        "Emp ID",
+                        "Employee",
+                        "Department",
+                        "Active"
+                    ],
+
+                    result.projects
+
+                );
+
+            } catch (error) {
+
+                document.getElementById("report_table").textContent = error.message;
+
+            }
+
+        }
+
+
+        // =========================================
+        // CHECK EXISTING SESSION ON PAGE LOAD
+        // =========================================
+
+        async function checkExistingSession() {
+
+            if (!accessToken) {
+
+                showRegister();
+
+                return;
+            }
+
+            try {
+
+                const response = await apiRequest(BASE_URL + "/auth/me");
+
+                if (!response.ok) {
+                    throw new Error("Session expired.");
+                }
+
+                const user = await response.json();
+
+                showDashboard(user);
+
+            } catch (error) {
+
+                logoutUser();
+
+            }
+
+        }
+
+
+        // Start application
+
+        checkExistingSession();
+
+    </script>
 
 </body>
 </html>
