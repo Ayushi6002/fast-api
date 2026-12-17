@@ -43,13 +43,14 @@
             font-size: 14px;
         }
 
-        input {
+        input, select {
             width: 100%;
             padding: 9px;
             margin-top: 4px;
             border: 1px solid #bbb;
             border-radius: 4px;
             box-sizing: border-box;
+            background: white;
         }
 
         button {
@@ -322,11 +323,35 @@
         </div>
 
 
+        <!-- REACTIVATE EMPLOYEE -->
+
+        <div class="box">
+
+            <h2>5. Reactivate Employee</h2>
+
+            <p class="hint">
+                Select a deactivated employee to restore their access/status.
+            </p>
+
+            <label>Deactivated Employee</label>
+            <select id="reactivate_id">
+                <option value="">Load deactivated employees first</option>
+            </select>
+
+            <button onclick="loadDeactivatedEmployees()">Load Deactivated Employees</button>
+
+            <button onclick="reactivateEmployee()">Reactivate Employee</button>
+
+            <div id="reactivate_msg" class="msg"></div>
+
+        </div>
+
+
         <!-- CREATE PROJECT -->
 
         <div class="box">
 
-            <h2>5. Create Project</h2>
+            <h2>6. Create Project</h2>
 
             <label>Project Name</label>
             <input type="text" id="proj_name" placeholder="e.g. Website Redesign">
@@ -345,7 +370,7 @@
 
         <div class="box">
 
-            <h2>6. Project Report</h2>
+            <h2>7. Project Report</h2>
 
             <label>Search by Project Name (optional)</label>
             <input type="text" id="report_filter" placeholder="Leave empty to show all projects">
@@ -898,7 +923,104 @@
 
 
         // =========================================
-        // 5. CREATE PROJECT
+        // 5. REACTIVATE EMPLOYEE
+        // =========================================
+
+        async function loadDeactivatedEmployees() {
+
+            const dropdown = document.getElementById("reactivate_id");
+            dropdown.innerHTML = '<option value="">Loading...</option>';
+
+            try {
+
+                // This endpoint should return:
+                // { "employees": [{ "id": 1, "name": "Ayu", ... }, ...] }
+                const response = await apiRequest(
+                    BASE_URL + "/employees/deactivated"
+                );
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(result.detail || "Unable to load deactivated employees.");
+                }
+
+                const employees = result.employees || [];
+
+                dropdown.innerHTML = '<option value="">Select an employee</option>';
+
+                if (employees.length === 0) {
+                    dropdown.innerHTML = '<option value="">No deactivated employees found</option>';
+                    showMessage("reactivate_msg", "There are no deactivated employees.", true);
+                    return;
+                }
+
+                for (const employee of employees) {
+                    const option = document.createElement("option");
+                    option.value = employee.id;
+                    option.textContent =
+                        employee.id + " - " + employee.name +
+                        " (" + employee.department + ")";
+                    dropdown.appendChild(option);
+                }
+
+                showMessage("reactivate_msg", "Deactivated employees loaded.", true);
+
+            } catch (error) {
+
+                dropdown.innerHTML = '<option value="">Unable to load employees</option>';
+                showMessage("reactivate_msg", error.message, false);
+
+            }
+
+        }
+
+
+        async function reactivateEmployee() {
+
+            const id = document.getElementById("reactivate_id").value;
+
+            if (!id) {
+                showMessage("reactivate_msg", "Please select an employee.", false);
+                return;
+            }
+
+            try {
+
+                const response = await apiRequest(
+                    BASE_URL + "/employees/reactivate/" + id,
+                    { method: "POST" }
+                );
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(result.detail || "Reactivation failed.");
+                }
+
+                showMessage(
+                    "reactivate_msg",
+                    result.message || "Employee reactivated successfully.",
+                    true
+                );
+
+                // Refresh the dropdown so the reactivated employee disappears.
+                await loadDeactivatedEmployees();
+
+                // Refresh the employee table if it is currently being viewed.
+                await loadEmployees();
+
+            } catch (error) {
+
+                showMessage("reactivate_msg", error.message, false);
+
+            }
+
+        }
+
+
+        // =========================================
+        // 6. CREATE PROJECT
         // =========================================
 
         async function createProject() {
