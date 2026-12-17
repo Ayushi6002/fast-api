@@ -106,6 +106,94 @@ def home():
     return FileResponse("employee_ui.html")
 
 
+
+# ==================================================
+# GET DEACTIVATED EMPLOYEES
+# ==================================================
+
+@app.get("/employees/deactivated")
+def get_deactivated_employees(
+    current_user: dict = Depends(get_current_user)
+):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT id, name, department, salary, is_active
+            FROM employees
+            WHERE is_active = FALSE
+            ORDER BY id
+        """)
+
+        rows = cursor.fetchall()
+
+        employees = [
+            {
+                "id": row[0],
+                "name": row[1],
+                "department": row[2],
+                "salary": row[3],
+                "is_active": row[4]
+            }
+            for row in rows
+        ]
+
+        return {"employees": employees}
+
+    finally:
+        cursor.close()
+        conn.close()
+
+
+# ==================================================
+# REACTIVATE EMPLOYEE
+# ==================================================
+
+@app.post("/employees/reactivate/{employee_id}")
+def reactivate_employee(
+    employee_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            UPDATE employees
+            SET is_active = TRUE
+            WHERE id = %s AND is_active = FALSE
+            RETURNING id, name, department
+        """, (employee_id,))
+
+        employee = cursor.fetchone()
+
+        if employee is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Deactivated employee not found"
+            )
+
+        conn.commit()
+
+        return {
+            "message": "Employee reactivated successfully",
+            "employee_id": employee[0],
+            "name": employee[1],
+            "department": employee[2]
+        }
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        conn.close()
+
+    
+
+
 # ==================================================
 # 1. USER REGISTRATION
 # ==================================================
@@ -342,7 +430,9 @@ def update_employee(
 ):
 
     # Get only fields provided by the client
-    update_data = employee.model_dump(exclude_unset=True)
+    update_data = employee.model_dump(
+        exclude_unset=True,
+        exclude_none=True)
 
     if not update_data:
         raise HTTPException(
