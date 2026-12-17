@@ -5,22 +5,24 @@ from auth import (
     verify_access_token
 )
 
-password = "Test@123"
+def test_password_hashing():
+    password = "Test@123"
+    hashed = hash_password(password)
 
-# Test password hashing
-hashed = hash_password(password)
+    assert verify_password(password, hashed)
+    assert not verify_password("Wrong@123", hashed)
 
-print("Password verified:",
-      verify_password(password, hashed))
 
-print("Wrong password:",
-      verify_password("Wrong@123", hashed))
+def test_jwt():
+    token = create_access_token({"sub": "1"})
 
-# Test JWT
-token = create_access_token({"sub": "1"})
+    payload = verify_access_token(token)
 
-print("Generated token:", token)
+    assert payload is not None
+    assert payload["sub"] == "1"
 
-payload = verify_access_token(token)
 
-print("Decoded payload:", payload)
+if __name__ == "__main__":
+    test_password_hashing()
+    test_jwt()
+    print("All authentication tests passed!")

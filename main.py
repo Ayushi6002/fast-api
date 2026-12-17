@@ -1,7 +1,8 @@
+import time
 
 import psycopg
 
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException, Depends, Request
 from fastapi.responses import FileResponse
 from fastapi.security import (
     OAuth2PasswordRequestForm,
@@ -20,6 +21,15 @@ from auth import (
 
 
 app = FastAPI()
+
+
+# ==================================================
+# LOGIN RATE LIMIT (kept in memory, resets on restart)
+# ==================================================
+
+MAX_FAILED_LOGINS = 5
+LOCK_SECONDS = 300
+failed_logins: dict = {}
 
 
 # ==================================================
@@ -211,7 +221,7 @@ def register_user(user: UserRegister):
             """
             SELECT id
             FROM users
-            WHERE username = %s OR email = %s
+            WHERE username = %s OR LOWER(email) = %s
             """,
             (user.username, user.email)
         )
@@ -273,50 +283,65 @@ def register_user(user: UserRegister):
 
 @app.post("/auth/login")
 def login_user(
+    request: Request,
     form_data: OAuth2PasswordRequestForm = Depends()
 ):
+
+    identifier = form_data.username
+
+    if "\x00" in identifier or len(form_data.password) > 128:
+        raise HTTPException(status_code=422, detail="Invalid input")
+
+    # Block after too many wrong attempts from the same computer
+    client_ip = request.client.host if request.client else "unknown"
+    key = (client_ip, identifier.lower())
+    now = time.monotonic()
+    recent = [t for t in failed_logins.get(key, []) if now - t < LOCK_SECONDS]
+
+    if len(recent) >= MAX_FAILED_LOGINS:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed attempts. Try again in 5 minutes."
+        )
 
     conn = get_connection()
     cursor = conn.cursor()
 
     try:
 
-        # Find user using username or email
+        # An "@" means email; otherwise it is a username
+        if "@" in identifier:
+            condition = "LOWER(email) = LOWER(%s)"
+        else:
+            condition = "username = %s"
+
         cursor.execute(
-            """
+            f"""
             SELECT id, username, email, password_hash, is_active
             FROM users
-            WHERE username = %s OR email = %s
+            WHERE {condition}
             """,
-            (form_data.username, form_data.username)
+            (identifier,)
         )
 
         user = cursor.fetchone()
 
-        if user is None:
+        # Check the password BEFORE revealing anything about the account
+        if user is None or not verify_password(form_data.password, user[3]):
+            failed_logins[key] = recent + [now]
             raise HTTPException(
                 status_code=401,
                 detail="Invalid username/email or password",
                 headers={"WWW-Authenticate": "Bearer"}
             )
 
-        # Check account status
         if not user[4]:
             raise HTTPException(
                 status_code=403,
                 detail="Account is inactive"
             )
 
-        # Verify password
-        if not verify_password(
-            form_data.password,
-            user[3]
-        ):
-            raise HTTPException(
-                status_code=401,
-                detail="Invalid username/email or password",
-                headers={"WWW-Authenticate": "Bearer"}
-            )
+        failed_logins.pop(key, None)
 
         # Generate JWT
         access_token = create_access_token(
@@ -464,7 +489,7 @@ def update_employee(
             f"""
             UPDATE employees
             SET {set_clause}
-            WHERE id = %s
+            WHERE id = %s AND is_active = TRUE
             RETURNING id
             """,
             values
@@ -475,7 +500,7 @@ def update_employee(
         if updated_employee is None:
             raise HTTPException(
                 status_code=404,
-                detail="Employee not found"
+                detail="Active employee not found"
             )
 
         conn.commit()
@@ -552,6 +577,22 @@ def create_project(
     cursor = conn.cursor()
 
     try:
+        if project.emp_id is not None:
+            cursor.execute(
+                """
+                SELECT id FROM employees
+                WHERE id = %s AND is_active = TRUE
+                FOR SHARE
+                """,
+                (project.emp_id,)
+            )
+
+            if cursor.fetchone() is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Active employee not found"
+                )
+
         cursor.execute(
             """
             INSERT INTO project (proj_name, emp_id, is_active)
@@ -591,6 +632,9 @@ def get_project_report(
     current_user: dict = Depends(get_current_user)
 ):
 
+    if proj_name and "\x00" in proj_name:
+        raise HTTPException(status_code=422, detail="Invalid project name")
+
     conn = get_connection()
     cursor = conn.cursor()
 
@@ -611,9 +655,16 @@ def get_project_report(
         if proj_name:
             query += " WHERE p.proj_name ILIKE %s"
 
+            # Treat %, _ and \ as ordinary characters
+            safe_name = (
+                proj_name.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+
             cursor.execute(
                 query,
-                (f"%{proj_name}%",)
+                (f"%{safe_name}%",)
             )
 
         else:
