@@ -74,6 +74,7 @@ def schema():
 @pytest.fixture(autouse=True)
 def clean_db(monkeypatch):
     sql("TRUNCATE project, employees, users RESTART IDENTITY CASCADE")
+    main.failed_logins.clear()
     monkeypatch.setattr(main, "get_connection", connect)
 
 
@@ -94,8 +95,17 @@ def login(client, username="tester", password=PASSWORD):
 
 @pytest.fixture
 def headers(client):
-    assert register(client).status_code == 201
-    return {"Authorization": f"Bearer {login(client).json()['access_token']}"}
+    reg_resp = register(client)
+    assert reg_resp.status_code == 201, (
+        f"Register failed: status={reg_resp.status_code}, detail={reg_resp.json().get('detail')}"
+    )
+    login_resp = login(client)
+    assert login_resp.status_code == 200, (
+        f"Login failed: status={login_resp.status_code}, detail={login_resp.json().get('detail')}"
+    )
+    body = login_resp.json()
+    assert "access_token" in body, f"Missing access_token in login response keys={list(body.keys())}"
+    return {"Authorization": f"Bearer {body['access_token']}"}
 
 
 @pytest.fixture

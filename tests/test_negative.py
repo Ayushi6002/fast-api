@@ -70,7 +70,6 @@ def test_tampered_token(client, headers):
     assert client.get("/auth/me", headers=bearer(f"{head}.{body}.{sig}")).status_code == 401
 
 
-@bug("BUG-01: token without 'exp' is accepted and never expires")
 def test_token_without_exp(client, headers):
     token = make_token({"sub": "1"}, exp_minutes=None)
     assert client.get("/auth/me", headers=bearer(token)).status_code == 401
@@ -121,34 +120,28 @@ def test_register_duplicate(client, username, email):
     assert register(client, username, email).status_code == 409
 
 
-@bug("BUG-02: same email in different case creates a second account")
 def test_register_duplicate_email_case(client):
     register(client)
     assert register(client, "other", "TESTER@example.com").status_code == 409
 
 
-@bug("BUG-03: whitespace-only username accepted")
 def test_register_blank_username(client):
     assert register(client, username="     ").status_code == 422
 
 
-@bug("BUG-04: no maximum password length")
 def test_register_giant_password(client):
     assert register(client, password="a" * 100_000).status_code == 422
 
 
-@bug("BUG-05: NUL byte reaches PostgreSQL and causes 500")
 def test_register_nul_byte(client):
     assert register(client, username="abc\x00def").status_code == 422
 
 
-@bug("BUG-06: a username can be someone else's email address")
 def test_register_email_as_username(client):
     assert register(client, username="victim@example.com",
                     email="attacker@example.com").status_code == 422
 
 
-@bug("BUG-06: squatting on an email locks its real owner out of email login")
 def test_squatter_cannot_block_email_login(client):
     register(client, "victim@example.com", "attacker@example.com", "Attacker@123")
     register(client, "victim", "victim@example.com")
@@ -183,14 +176,12 @@ def test_login_inactive_user(client):
     assert login(client).status_code == 403
 
 
-@bug("BUG-07: wrong password on inactive account returns 403, revealing it exists")
 def test_login_inactive_wrong_password(client):
     register(client)
     sql("UPDATE users SET is_active = FALSE")
     assert login(client, password="Wrong@Pass1").status_code == 401
 
 
-@bug("BUG-08: no brute-force protection")
 def test_login_rate_limited(client):
     register(client)
     codes = [login(client, password="Wrong@Pass1").status_code for _ in range(20)]
@@ -218,15 +209,15 @@ def test_create_employee_missing(client, headers, missing):
 
 
 @pytest.mark.parametrize("change", [
-    pytest.param({"salary": -5000}, marks=bug("BUG-09: negative salary accepted")),
-    pytest.param({"salary": 0}, marks=bug("BUG-09: zero salary accepted")),
-    pytest.param({"name": ""}, marks=bug("BUG-10: empty name accepted")),
-    pytest.param({"name": "   "}, marks=bug("BUG-10: blank name accepted")),
-    pytest.param({"department": ""}, marks=bug("BUG-10: empty department accepted")),
-    pytest.param({"salary": True}, marks=bug("BUG-11: boolean coerced to salary 1")),
-    pytest.param({"salary": 2**31}, marks=bug("BUG-12: integer overflow gives 500")),
-    pytest.param({"name": "a" * 101}, marks=bug("BUG-13: over-long name gives 500")),
-    pytest.param({"name": "a\x00b"}, marks=bug("BUG-05: NUL byte gives 500")),
+    {"salary": -5000},
+    {"salary": 0},
+    {"name": ""},
+    {"name": "   "},
+    {"department": ""},
+    {"salary": True},
+    {"salary": 2**31},
+    {"name": "a" * 101},
+    {"name": "a\x00b"},
 ])
 def test_create_employee_invalid_value(client, headers, change):
     assert client.post("/employees", headers=headers, json={**EMP, **change}).status_code == 422
@@ -241,11 +232,17 @@ def test_sql_injection_stored_as_text(client, headers):
 
 # ---------- 5. Employees: update / deactivate / reactivate ----------
 
-@pytest.mark.parametrize("body", [{}, {"name": None}, {"salary": None}, {"is_active": False},
-                                  {"id": 99}, {"unknown": "x"}])
-def test_update_nothing_valid(client, headers, employee_id, body):
+@pytest.mark.parametrize("body,expected_status", [
+    ({}, 400),
+    ({"name": None}, 400),
+    ({"salary": None}, 400),
+    ({"is_active": False}, 422),
+    ({"id": 99}, 422),
+    ({"unknown": "x"}, 422),
+])
+def test_update_nothing_valid(client, headers, employee_id, body, expected_status):
     r = client.post(f"/employees/update/{employee_id}", headers=headers, json=body)
-    assert r.status_code == 400
+    assert r.status_code == expected_status
 
 
 @pytest.mark.parametrize("body", [{"salary": 0}, {"salary": -1}, {"salary": "x"}, {"name": 5}])
@@ -255,10 +252,9 @@ def test_update_invalid(client, headers, employee_id, body):
 
 
 @pytest.mark.parametrize("body", [
-    pytest.param({"name": ""}, marks=bug("BUG-10: name can be blanked")),
-    pytest.param({"salary": 2**31}, marks=bug("BUG-12: overflow gives 500")),
-    pytest.param({"name": "New", "is_active": False},
-                 marks=bug("BUG-14: unknown fields silently ignored")),
+    {"name": ""},
+    {"salary": 2**31},
+    {"name": "New", "is_active": False},
 ])
 def test_update_invalid_bugs(client, headers, employee_id, body):
     r = client.post(f"/employees/update/{employee_id}", headers=headers, json=body)
@@ -293,7 +289,6 @@ def test_reactivate_active_employee(client, headers, employee_id):
     assert r.status_code == 404
 
 
-@bug("BUG-15: deactivated employees can still be edited")
 def test_update_deactivated_employee(client, headers, employee_id):
     client.post(f"/employees/deactivate/{employee_id}", headers=headers)
     r = client.post(f"/employees/update/{employee_id}", headers=headers, json={"salary": 1})
@@ -319,19 +314,16 @@ def test_create_project_wrong_type(client, headers, body):
 
 
 @pytest.mark.parametrize("body", [
-    pytest.param({"proj_name": ""}, marks=bug("BUG-16: empty project name accepted")),
-    pytest.param({"proj_name": "a" * 101}, marks=bug("BUG-13: over-long name gives 500")),
-    pytest.param({"proj_name": "P", "emp_id": 999999},
-                 marks=bug("BUG-17: unknown emp_id gives 500")),
-    pytest.param({"proj_name": "P", "emp_id": -1},
-                 marks=bug("BUG-17: negative emp_id gives 500")),
+    {"proj_name": ""},
+    {"proj_name": "a" * 101},
+    {"proj_name": "P", "emp_id": 999999},
+    {"proj_name": "P", "emp_id": -1},
 ])
 def test_create_project_invalid(client, headers, body):
     r = client.post("/projects", headers=headers, json=body)
     assert r.status_code in (400, 404, 422)
 
 
-@bug("BUG-18: project can be assigned to a deactivated employee")
 def test_project_for_deactivated_employee(client, headers, employee_id):
     client.post(f"/employees/deactivate/{employee_id}", headers=headers)
     r = client.post("/projects", headers=headers,
@@ -346,14 +338,12 @@ def test_report_sql_injection(client, headers):
 
 
 @pytest.mark.parametrize("wildcard", ["%", "_"])
-@bug("BUG-19: % and _ act as wildcards in the report filter")
 def test_report_wildcards_are_literal(client, headers, wildcard):
     client.post("/projects", headers=headers, json={"proj_name": "Alpha"})
     r = client.get("/projects/reports", headers=headers, params={"proj_name": wildcard})
     assert r.json()["projects"] == []
 
 
-@bug("BUG-05: NUL byte in query string gives 500")
 def test_report_nul_byte(client, headers):
     r = client.get("/projects/reports", headers=headers, params={"proj_name": "a\x00b"})
     assert r.status_code in (400, 422)

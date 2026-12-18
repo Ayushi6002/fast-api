@@ -13,6 +13,8 @@ def test_analytics_requires_auth(client):
 
 
 def test_analytics_empty_db(client, headers):
+    assert sql("SELECT COUNT(*) FROM employees")[0][0] == 0
+    assert sql("SELECT COUNT(*) FROM project")[0][0] == 0
     r = client.get("/analytics/summary", headers=headers)
     assert r.status_code == 200
     data = r.json()

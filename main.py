@@ -889,4 +889,4 @@ def delete_employee(
         conn.close()
 
 
-app.include_router(build_router(get_current_user, get_connection))
+app.include_router(build_router(get_current_user, lambda: get_connection()))
