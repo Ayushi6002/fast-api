@@ -2,238 +2,444 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Employee Manager</title>
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Workforce &amp; Project Analytics</title>
     <style>
-        body {
-            font-family: Arial, sans-serif;
-            background: #f3f5f7;
-            margin: 0;
-            padding: 20px;
-            color: #222;
+        :root {
+            --bg: #f4f6f9;
+            --surface: #ffffff;
+            --surface-alt: #f8fafc;
+            --text: #13293d;
+            --text-muted: #52606d;
+            --border: #d9e2ec;
+            --primary: #1f5f8b;
+            --primary-hover: #17496b;
+            --danger: #b02a37;
+            --danger-hover: #8a1f2a;
+            --success: #1b6e35;
+            --warning: #9c5700;
+            --focus: #2680c2;
+            --shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+            --radius: 6px;
         }
 
-        h1, .subtitle {
-            text-align: center;
+        [data-theme="dark"] {
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --surface-alt: #0f172a;
+            --text: #f1f5f9;
+            --text-muted: #94a3b8;
+            --border: #334155;
+            --primary: #38bdf8;
+            --primary-hover: #0ea5e9;
+            --danger: #f87171;
+            --danger-hover: #ef4444;
+            --success: #4ade80;
+            --warning: #fbbf24;
+            --focus: #7dd3fc;
+            --shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+            font-variant-numeric: tabular-nums;
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--focus);
+            outline-offset: 2px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .auth-wrap {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .auth-card {
+            width: 100%;
+            max-width: 420px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+            box-shadow: var(--shadow);
+        }
+
+        .auth-card h1 {
+            margin: 0 0 4px 0;
+            font-size: 20px;
         }
 
         .subtitle {
-            color: #666;
-        }
-
-        .box {
-            background: white;
-            max-width: 800px;
-            margin: 16px auto;
-            padding: 18px 22px;
-            border-radius: 8px;
-            border: 1px solid #dde2e6;
-        }
-
-        h2 {
-            margin-top: 0;
-            font-size: 20px;
+            color: var(--text-muted);
+            font-size: 13px;
+            margin-bottom: 18px;
         }
 
         label {
             display: block;
-            margin-top: 10px;
-            font-size: 14px;
+            font-size: 13px;
+            font-weight: 600;
+            margin: 10px 0 4px 0;
         }
 
         input, select {
             width: 100%;
-            padding: 9px;
-            margin-top: 4px;
-            border: 1px solid #bbb;
+            padding: 8px 10px;
+            border: 1px solid var(--border);
             border-radius: 4px;
-            box-sizing: border-box;
-            background: white;
+            background: var(--surface);
+            color: var(--text);
+            font-size: 14px;
+        }
+
+        .field-err {
+            color: var(--danger);
+            font-size: 12px;
+            margin-top: 4px;
+            min-height: 16px;
         }
 
         button {
-            margin-top: 14px;
-            padding: 9px 18px;
-            background: #1f5f8b;
-            color: white;
+            background: var(--primary);
+            color: #fff;
             border: none;
             border-radius: 4px;
-            cursor: pointer;
+            padding: 8px 14px;
             font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
         }
 
-        button:hover {
-            background: #174a6d;
+        [data-theme="dark"] button {
+            color: #0f172a;
         }
 
-        button.red {
-            background: #b03a2e;
+        button:hover:not(:disabled) {
+            background: var(--primary-hover);
         }
 
-        button.red:hover {
-            background: #8e2e24;
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
         }
 
         button.secondary {
-            background: #555;
+            background: var(--surface-alt);
+            color: var(--text);
+            border: 1px solid var(--border);
         }
 
-        .msg {
-            margin-top: 10px;
-            font-weight: bold;
+        button.danger {
+            background: var(--danger);
+            color: #fff;
         }
 
-        .ok {
-            color: #1e7d32;
+        button.danger:hover:not(:disabled) {
+            background: var(--danger-hover);
         }
 
-        .err {
-            color: #b03a2e;
-        }
-
-        .hint {
-            font-size: 12px;
-            color: #777;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 12px;
-        }
-
-        th, td {
-            border: 1px solid #ddd;
-            padding: 8px;
-            text-align: left;
-            font-size: 14px;
-        }
-
-        th {
-            background: #eef1f4;
-        }
-
-        .row {
-            display: flex;
-            gap: 10px;
-        }
-
-        .row > div {
-            flex: 1;
-        }
-
-        .hidden {
-            display: none;
-        }
-
-        .auth-box {
-            max-width: 450px;
-        }
-
-        .auth-switch {
-            color: #1f5f8b;
-            cursor: pointer;
+        .link-btn {
+            background: none;
+            border: none;
+            color: var(--primary);
+            padding: 0;
+            font-size: 13px;
             text-decoration: underline;
-        }
-
-        .topbar {
-            max-width: 1040px;
-            margin: 16px auto;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-        }
-
-        .nav-tabs {
-            max-width: 1040px;
-            margin: 0 auto 16px auto;
-            display: flex;
-            gap: 8px;
-            border-bottom: 1px solid #d7dee6;
-            padding-bottom: 10px;
-        }
-
-        .nav-tab {
-            background: #eef3f8;
-            color: #1f3347;
-            border: 1px solid #d0dae5;
-            padding: 8px 16px;
-            border-radius: 4px;
             cursor: pointer;
+        }
+
+        /* App Shell */
+        .app-shell {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            width: 230px;
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+            padding: 16px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .brand {
+            font-size: 15px;
+            font-weight: 700;
+            padding: 6px 10px 14px 10px;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 6px;
+        }
+
+        .nav-item {
+            text-align: left;
+            background: transparent;
+            color: var(--text);
+            border: none;
+            padding: 9px 12px;
+            border-radius: 4px;
             font-weight: 600;
         }
 
-        .nav-tab.active {
-            background: #1f5f8b;
+        [data-theme="dark"] .nav-item {
+            color: var(--text);
+        }
+
+        .nav-item.active {
+            background: var(--primary);
             color: #fff;
-            border-color: #1f5f8b;
+        }
+
+        [data-theme="dark"] .nav-item.active {
+            color: #0f172a;
+        }
+
+        .main-col {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .topbar {
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .menu-toggle {
+            display: none;
+        }
+
+        .topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .content {
+            padding: 20px;
+            max-width: 1200px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        @media (max-width: 900px) {
+            .menu-toggle {
+                display: inline-block;
+            }
+            .sidebar {
+                position: fixed;
+                top: 0;
+                left: 0;
+                bottom: 0;
+                z-index: 1000;
+                transform: translateX(-100%);
+                transition: transform 0.2s ease;
+                box-shadow: var(--shadow);
+            }
+            .sidebar.open {
+                transform: translateX(0);
+            }
+        }
+
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 16px;
+            margin-bottom: 16px;
+            box-shadow: var(--shadow);
+        }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: flex-end;
+            margin-bottom: 14px;
+        }
+
+        .toolbar > div {
+            min-width: 140px;
+            flex: 1;
         }
 
         .kpi-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
             gap: 12px;
-            margin: 14px 0;
+            margin-bottom: 16px;
         }
 
         .kpi-card {
-            background: #f8fafc;
-            border: 1px solid #e1e8f0;
-            border-radius: 6px;
+            background: var(--surface-alt);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
             padding: 12px;
         }
 
         .kpi-label {
-            font-size: 12px;
-            color: #5b6b7c;
+            font-size: 11px;
             text-transform: uppercase;
-            letter-spacing: 0.03em;
+            color: var(--text-muted);
+            letter-spacing: 0.04em;
         }
 
         .kpi-value {
             font-size: 20px;
             font-weight: 700;
-            color: #13293d;
             margin-top: 4px;
         }
 
         .chart-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
             gap: 16px;
-            margin: 16px 0;
+            margin-bottom: 16px;
         }
 
-        .chart-card {
-            background: #fff;
-            border: 1px solid #e1e8f0;
-            border-radius: 6px;
-            padding: 12px;
+        .table-wrap {
+            overflow-x: auto;
         }
 
-        .chart-card h3 {
-            margin: 0 0 10px 0;
-            font-size: 14px;
-            color: #1f3347;
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
         }
 
-        .insights-list {
-            margin: 8px 0 0 18px;
-            padding: 0;
-            color: #243b53;
+        th, td {
+            text-align: left;
+            padding: 8px 10px;
+            border-bottom: 1px solid var(--border);
         }
 
-        .insights-list li {
-            margin-bottom: 6px;
+        th {
+            background: var(--surface-alt);
+            font-weight: 700;
+            white-space: nowrap;
         }
 
+        th.sortable {
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .badge-ok {
+            background: rgba(27, 110, 53, 0.15);
+            color: var(--success);
+        }
+
+        .badge-warn {
+            background: rgba(156, 87, 0, 0.15);
+            color: var(--warning);
+        }
+
+        .badge-err {
+            background: rgba(176, 42, 55, 0.15);
+            color: var(--danger);
+        }
+
+        .skeleton {
+            height: 18px;
+            background: var(--border);
+            border-radius: 4px;
+            margin: 8px 0;
+            opacity: 0.5;
+        }
+
+        .empty-state, .error-state {
+            padding: 20px;
+            text-align: center;
+            color: var(--text-muted);
+            border: 1px dashed var(--border);
+            border-radius: var(--radius);
+        }
+
+        .error-state {
+            color: var(--danger);
+        }
+
+        /* Modal */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 2000;
+        }
+
+        .modal {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            width: 100%;
+            max-width: 440px;
+            padding: 20px;
+            box-shadow: var(--shadow);
+        }
+
+        .modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 16px;
+        }
+
+        /* Toasts */
         .toast-container {
             position: fixed;
             bottom: 20px;
             right: 20px;
-            z-index: 9999;
+            z-index: 3000;
             display: flex;
             flex-direction: column;
             gap: 8px;
@@ -245,1107 +451,912 @@
             padding: 10px 14px;
             border-radius: 4px;
             font-size: 13px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+            box-shadow: var(--shadow);
         }
 
         .toast.err {
             background: #b02a37;
         }
 
+        .toast.ok {
+            background: #1b6e35;
+        }
+
         @media print {
             body {
                 background: #fff;
-                margin: 0;
-                padding: 0;
+                color: #000;
             }
-
-            h1,
-            .subtitle,
-            .topbar,
-            .nav-tabs,
-            .toast-container,
-            #register_section,
-            #login_section,
-            .box:not(.report-box),
-            .report-box .row,
-            .report-box label,
-            .report-box input,
-            .report-box button,
-            .report-box .report-form-hint {
+            .sidebar, .topbar, .toast-container, .no-print, #auth_screen {
                 display: none !important;
             }
-
-            .report-box {
-                border: none;
-                background: #fff;
-                max-width: 100%;
-                width: 100%;
-                margin: 0;
+            .content {
                 padding: 0;
+                max-width: 100%;
+            }
+            .card {
+                border: none;
                 box-shadow: none;
             }
         }
     </style>
 </head>
-
 <body>
+    <!-- AUTH SCREEN (Login default, Register toggle) -->
+    <div id="auth_screen" class="auth-wrap">
+        <div class="auth-card">
+            <h1 id="auth_title">Sign In</h1>
+            <div class="subtitle">Workforce &amp; Project Analytics</div>
 
-    <h1>Employee Manager</h1>
-    <p class="subtitle">Secure Employee and Project Management System</p>
+            <form id="login_form" novalidate>
+                <label for="login_username">Username</label>
+                <input type="text" id="login_username" autocomplete="username" required>
+                <div class="field-err" id="login_username_err"></div>
 
+                <label for="login_password">Password</label>
+                <input type="password" id="login_password" autocomplete="current-password" required>
+                <div class="field-err" id="login_password_err"></div>
 
-    <!-- =========================================
-         1. REGISTRATION
-    ========================================== -->
+                <div style="margin-top: 14px;">
+                    <button type="submit" id="login_submit_btn" style="width: 100%;">Sign In</button>
+                </div>
+                <p style="margin-top: 12px; font-size: 13px;">
+                    Need an account? <button type="button" class="link-btn" onclick="toggleAuthMode(true)">Register</button>
+                </p>
+            </form>
 
-    <div class="box auth-box" id="register_section">
+            <form id="register_form" class="hidden" novalidate>
+                <label for="reg_username">Username</label>
+                <input type="text" id="reg_username" autocomplete="username" required>
+                <div class="field-err" id="reg_username_err"></div>
 
-        <h2>Create Account</h2>
+                <label for="reg_email">Email</label>
+                <input type="email" id="reg_email" autocomplete="email" required>
+                <div class="field-err" id="reg_email_err"></div>
 
-        <label>Username</label>
-        <input type="text" id="reg_username" placeholder="Enter username">
+                <label for="reg_password">Password (min 8 chars)</label>
+                <input type="password" id="reg_password" autocomplete="new-password" required>
+                <div class="field-err" id="reg_password_err"></div>
 
-        <label>Email</label>
-        <input type="email" id="reg_email" placeholder="Enter email">
-
-        <label>Password</label>
-        <input type="password" id="reg_password" placeholder="Minimum 8 characters">
-
-        <button onclick="registerUser()">Register</button>
-
-        <div id="reg_msg" class="msg"></div>
-
-        <p>
-            Already registered?
-            <span class="auth-switch" onclick="showLogin()">
-                Login here
-            </span>
-        </p>
-
+                <div style="margin-top: 14px;">
+                    <button type="submit" id="reg_submit_btn" style="width: 100%;">Create Account</button>
+                </div>
+                <p style="margin-top: 12px; font-size: 13px;">
+                    Already registered? <button type="button" class="link-btn" onclick="toggleAuthMode(false)">Sign In</button>
+                </p>
+            </form>
+        </div>
     </div>
 
+    <!-- APP SHELL -->
+    <div id="app_shell" class="app-shell hidden">
+        <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
+            <div class="brand">Workforce Analytics</div>
+            <button type="button" class="nav-item" data-route="analytics" onclick="navigate('analytics')">Analytics</button>
+            <button type="button" class="nav-item" data-route="employees" onclick="navigate('employees')">Employees</button>
+            <button type="button" class="nav-item" data-route="projects" onclick="navigate('projects')">Projects</button>
+            <button type="button" class="nav-item" data-route="reports" onclick="navigate('reports')">Reports</button>
+            <button type="button" class="nav-item" data-route="data-quality" onclick="navigate('data-quality')">Data Quality</button>
+        </aside>
 
-    <!-- =========================================
-         2. LOGIN
-    ========================================== -->
+        <div class="main-col">
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button type="button" class="secondary menu-toggle" aria-label="Toggle menu" onclick="toggleDrawer()">Menu</button>
+                    <strong id="page_title">Analytics</strong>
+                </div>
+                <div class="topbar-right">
+                    <button type="button" class="secondary" id="theme_toggle_btn" onclick="toggleTheme()">Theme</button>
+                    <span id="welcome_user" style="font-size: 13px;"></span>
+                    <button type="button" class="danger" onclick="logoutUser()">Logout</button>
+                </div>
+            </header>
 
-    <div class="box auth-box hidden" id="login_section">
+            <main class="content">
+                <!-- ANALYTICS VIEW -->
+                <section id="view_analytics" class="view hidden">
+                    <div class="card">
+                        <div class="toolbar no-print">
+                            <div>
+                                <label for="overload_threshold">Overload Threshold (2–20)</label>
+                                <input type="number" id="overload_threshold" value="3" min="2" max="20">
+                            </div>
+                            <div>
+                                <label for="dept_drilldown">Department Drill-Down</label>
+                                <select id="dept_drilldown" onchange="loadDepartmentDrilldown()">
+                                    <option value="">All Departments (Company)</option>
+                                </select>
+                            </div>
+                            <div style="flex: 0 0 auto;">
+                                <button type="button" id="refresh_analytics_btn" onclick="loadAnalytics()">Refresh</button>
+                            </div>
+                        </div>
+                        <div id="analytics_body"></div>
+                    </div>
+                </section>
 
-        <h2>Login</h2>
+                <!-- EMPLOYEES VIEW -->
+                <section id="view_employees" class="view hidden">
+                    <div class="card">
+                        <div class="toolbar no-print">
+                            <div>
+                                <label for="emp_search">Search</label>
+                                <input type="text" id="emp_search" placeholder="Name or department..." oninput="renderEmployeesTable()">
+                            </div>
+                            <div>
+                                <label for="emp_dept_filter">Department</label>
+                                <select id="emp_dept_filter" onchange="renderEmployeesTable()">
+                                    <option value="">All</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="emp_status_filter">Status</label>
+                                <select id="emp_status_filter" onchange="renderEmployeesTable()">
+                                    <option value="active">Active</option>
+                                    <option value="deactivated">Deactivated</option>
+                                    <option value="all">All</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="emp_page_size">Rows</label>
+                                <select id="emp_page_size" onchange="empPage=1;renderEmployeesTable()">
+                                    <option value="10">10</option>
+                                    <option value="25">25</option>
+                                    <option value="50">50</option>
+                                </select>
+                            </div>
+                            <div style="flex: 0 0 auto; display: flex; gap: 6px; flex-wrap: wrap;">
+                                <button type="button" class="secondary" id="toggle_salary_btn" onclick="toggleSalaries()">Show Salaries</button>
+                                <button type="button" class="secondary" onclick="exportEmployeesCsv()">Export CSV</button>
+                                <button type="button" onclick="openEmployeeModal(null)">+ Add Employee</button>
+                            </div>
+                        </div>
+                        <div id="employees_body"></div>
+                    </div>
+                </section>
 
-        <label>Username or Email</label>
-        <input type="text" id="login_username" placeholder="Enter username or email">
+                <!-- PROJECTS VIEW -->
+                <section id="view_projects" class="view hidden">
+                    <div class="card">
+                        <div class="toolbar no-print">
+                            <div>
+                                <label for="proj_search">Search Projects</label>
+                                <input type="text" id="proj_search" placeholder="Project or employee..." oninput="renderProjectsTable()">
+                            </div>
+                            <div>
+                                <label for="proj_status_filter">Assignment Status</label>
+                                <select id="proj_status_filter" onchange="renderProjectsTable()">
+                                    <option value="">All</option>
+                                    <option value="Active">Active</option>
+                                    <option value="Not assigned">Not assigned</option>
+                                    <option value="On hold - needs reassignment">On hold - needs reassignment</option>
+                                    <option value="Employee record missing">Employee record missing</option>
+                                    <option value="Closed">Closed</option>
+                                </select>
+                            </div>
+                            <div style="flex: 0 0 auto;">
+                                <button type="button" onclick="openProjectModal()">+ Create Project</button>
+                            </div>
+                        </div>
+                        <div id="projects_body"></div>
+                    </div>
+                </section>
 
-        <label>Password</label>
-        <input type="password" id="login_password" placeholder="Enter password">
+                <!-- REPORTS VIEW -->
+                <section id="view_reports" class="view hidden">
+                    <div class="card no-print">
+                        <h2>Project Report</h2>
+                        <div class="toolbar">
+                            <div>
+                                <label for="report_filter">Project Name (optional)</label>
+                                <input type="text" id="report_filter" placeholder="Leave empty for all">
+                            </div>
+                            <div style="flex: 0 0 auto;">
+                                <button type="button" onclick="loadProjectReport()">Show Project Report</button>
+                            </div>
+                        </div>
+                        <div id="report_table"></div>
+                    </div>
 
-        <button onclick="loginUser()">Login</button>
+                    <div class="card report-box">
+                        <h2>Employee Project Report</h2>
+                        <div class="toolbar no-print">
+                            <div>
+                                <label for="rep_emp_id">Employee ID</label>
+                                <input type="number" id="rep_emp_id" placeholder="e.g. 3" onkeydown="if(event.key==='Enter')loadEmployeeReport()">
+                            </div>
+                            <div>
+                                <label for="rep_emp_name">Employee Name</label>
+                                <input type="text" id="rep_emp_name" placeholder="e.g. Ravi" onkeydown="if(event.key==='Enter')loadEmployeeReport()">
+                            </div>
+                            <div style="flex: 0 0 auto; display: flex; gap: 6px; flex-wrap: wrap;">
+                                <button type="button" id="rep_gen_btn" onclick="loadEmployeeReport()">Generate Report</button>
+                                <button type="button" id="rep_overall_btn" class="secondary" onclick="loadOverallReport()">Company Overall Report</button>
+                                <button type="button" id="rep_print_btn" class="secondary" onclick="window.print()">Print</button>
+                            </div>
+                        </div>
+                        <div id="emp_report"></div>
+                    </div>
+                </section>
 
-        <div id="login_msg" class="msg"></div>
-
-        <p>
-            Don't have an account?
-            <span class="auth-switch" onclick="showRegister()">
-                Register here
-            </span>
-        </p>
-
+                <!-- DATA QUALITY VIEW -->
+                <section id="view_data-quality" class="view hidden">
+                    <div class="card">
+                        <h2>Data Quality</h2>
+                        <div id="dq_body"></div>
+                    </div>
+                </section>
+            </main>
+        </div>
     </div>
 
-
-    <!-- =========================================
-         3. EMPLOYEE DASHBOARD
-    ========================================== -->
-
-    <div id="dashboard" class="hidden">
-
-        <div class="topbar">
-
-            <div>
-                <strong id="welcome_user">Welcome!</strong>
-            </div>
-
-            <button class="red" onclick="logoutUser()">Logout</button>
-
+    <!-- MODAL CONTAINER -->
+    <div id="modal_backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal_title">
+        <div class="modal" id="modal_box">
+            <h2 id="modal_title" style="margin-top: 0;"></h2>
+            <div id="modal_body"></div>
         </div>
-
-        <div class="nav-tabs" role="tablist">
-            <button type="button" class="nav-tab active" data-tab="analytics" onclick="switchTab('analytics')">Analytics</button>
-            <button type="button" class="nav-tab" data-tab="directory" onclick="switchTab('directory')">Directory &amp; Projects</button>
-            <button type="button" class="nav-tab" data-tab="reports" onclick="switchTab('reports')">Reports</button>
-        </div>
-
-        <!-- ANALYTICS DASHBOARD -->
-
-        <div id="tab_analytics">
-            <div class="box">
-                <div class="row" style="align-items: flex-end;">
-                    <div>
-                        <h2 style="margin-bottom: 4px;">Workforce &amp; Project Analytics</h2>
-                        <div id="analytics_meta" class="hint">Live read-only analytics from database</div>
-                    </div>
-                    <div style="max-width: 180px;">
-                        <label for="overload_threshold">Overload Threshold</label>
-                        <input type="number" id="overload_threshold" value="3" min="2" max="20">
-                    </div>
-                    <div style="max-width: 140px;">
-                        <button type="button" id="refresh_analytics_btn" onclick="loadAnalyticsDashboard()">Refresh</button>
-                    </div>
-                </div>
-                <div id="analytics_content">Loading analytics...</div>
-            </div>
-        </div>
-
-        <div id="tab_directory" class="hidden">
-
-        <!-- ADD EMPLOYEE -->
-
-        <div class="box">
-
-            <h2>1. Add Employee</h2>
-
-            <label>Name</label>
-            <input type="text" id="add_name" placeholder="e.g. Rahul Sharma">
-
-            <label>Department</label>
-            <input type="text" id="add_department" placeholder="e.g. IT">
-
-            <label>Salary</label>
-            <input type="number" id="add_salary" placeholder="e.g. 50000">
-
-            <button onclick="addEmployee()">Add Employee</button>
-
-            <div id="add_msg" class="msg"></div>
-
-        </div>
-
-
-        <!-- VIEW EMPLOYEES -->
-
-        <div class="box">
-
-            <h2>2. All Employees</h2>
-
-            <button onclick="loadEmployees()">Load Employees</button>
-
-            <div id="emp_table"></div>
-
-        </div>
-
-
-        <!-- UPDATE EMPLOYEE -->
-
-        <div class="box">
-
-            <h2>3. Update Employee</h2>
-
-            <p class="hint">
-                Enter the employee ID and only the fields you want to update.
-            </p>
-
-            <label>Employee ID</label>
-            <input type="number" id="upd_id" placeholder="e.g. 102">
-
-            <div class="row">
-
-                <div>
-                    <label>New Name</label>
-                    <input type="text" id="upd_name">
-                </div>
-
-                <div>
-                    <label>New Department</label>
-                    <input type="text" id="upd_department">
-                </div>
-
-                <div>
-                    <label>New Salary</label>
-                    <input type="number" id="upd_salary">
-                </div>
-
-            </div>
-
-            <button onclick="updateEmployee()">Update Employee</button>
-
-            <div id="upd_msg" class="msg"></div>
-
-        </div>
-
-
-        <!-- DEACTIVATE EMPLOYEE -->
-
-        <div class="box">
-
-            <h2>4. Deactivate Employee</h2>
-
-            <label>Employee ID</label>
-            <input type="number" id="deact_id" placeholder="e.g. 102">
-
-            <button class="red" onclick="deactivateEmployee()">
-                Deactivate
-            </button>
-
-            <div id="deact_msg" class="msg"></div>
-
-        </div>
-
-
-        <!-- REACTIVATE EMPLOYEE -->
-
-        <div class="box">
-
-            <h2>5. Reactivate Employee</h2>
-
-            <p class="hint">
-                Select a deactivated employee to restore their access/status.
-            </p>
-
-            <label>Deactivated Employee</label>
-            <select id="reactivate_id">
-                <option value="">Load deactivated employees first</option>
-            </select>
-
-            <button onclick="loadDeactivatedEmployees()">Load Deactivated Employees</button>
-
-            <button onclick="reactivateEmployee()">Reactivate Employee</button>
-
-            <div id="reactivate_msg" class="msg"></div>
-
-        </div>
-
-
-        <!-- CREATE PROJECT -->
-
-        <div class="box">
-
-            <h2>6. Create Project</h2>
-
-            <label>Project Name</label>
-            <input type="text" id="proj_name" placeholder="e.g. Website Redesign">
-
-            <label>Employee ID (optional)</label>
-            <input type="number" id="proj_emp_id" placeholder="e.g. 102">
-
-            <button onclick="createProject()">Create Project</button>
-
-            <div id="proj_msg" class="msg"></div>
-
-        </div>
-
-
-        </div>
-
-        <div id="tab_reports" class="hidden">
-
-        <!-- PROJECT REPORT -->
-
-        <div class="box">
-
-            <h2>7. Project Report</h2>
-
-            <label>Search by Project Name (optional)</label>
-            <input type="text" id="report_filter" placeholder="Leave empty to show all projects">
-
-            <button onclick="loadReport()">Show Report</button>
-
-            <div id="report_table"></div>
-
-        </div>
-
-
-        <!-- EMPLOYEE PROJECT REPORT -->
-
-        <div class="box report-box">
-
-            <h2>8. Employee Project Report</h2>
-
-            <div class="row">
-                <div>
-                    <label for="rep_emp_id">Employee ID</label>
-                    <input type="number" id="rep_emp_id" placeholder="e.g. 3" onkeydown="if (event.key === 'Enter') loadEmployeeReport()">
-                </div>
-                <div>
-                    <label for="rep_emp_name">Employee Name</label>
-                    <input type="text" id="rep_emp_name" placeholder="e.g. Ravi" onkeydown="if (event.key === 'Enter') loadEmployeeReport()">
-                </div>
-            </div>
-
-            <div class="hint report-form-hint">Search by employee ID, name, or both.</div>
-
-            <button type="button" id="rep_gen_btn" onclick="loadEmployeeReport()">Generate Report</button>
-            <button type="button" id="rep_overall_btn" class="secondary" onclick="loadOverallReport()">Company Overall Report</button>
-            <button type="button" id="rep_print_btn" class="secondary" onclick="window.print()">Print</button>
-
-            <div id="emp_report"></div>
-
-        </div>
-
-        </div>
-
     </div>
 
-    <div id="toast_container" class="toast-container"></div>
-
+    <div id="toast_container" class="toast-container" aria-live="polite"></div>
 
     <script>
-
-        // =========================================
-        // BACKEND CONFIGURATION
-        // =========================================
-
-        const BASE_URL = "http://127.0.0.1:8000";
+        const BASE_URL = window.location.protocol === "file:" ? "http://127.0.0.1:8000" : window.location.origin;
+        const CURRENCY_CODE = "INR";
+        const LOCALE = "en-IN";
+        const salaryFormatter = new Intl.NumberFormat(LOCALE, { style: "currency", currency: CURRENCY_CODE, maximumFractionDigits: 0 });
 
         let accessToken = sessionStorage.getItem("access_token");
+        let showSalaries = false;
+        let empList = [];
+        let empSortCol = "id";
+        let empSortAsc = true;
+        let empPage = 1;
+        let analyticsCache = null;
+        let projectsCache = [];
+        let lastFocusedEl = null;
 
+        // ===== THEME =====
+        function applyTheme(theme) {
+            document.documentElement.setAttribute("data-theme", theme);
+            try { localStorage.setItem("theme", theme); } catch (e) {}
+        }
 
-        // =========================================
-        // HELPER FUNCTIONS
-        // =========================================
-
-        function showMessage(elementId, text, isSuccess) {
-
-            // FastAPI sends validation errors as a list
-            if (Array.isArray(text)) {
-                text = text
-                    .map(e => e.loc[e.loc.length - 1] + ": " + e.msg)
-                    .join(", ");
+        function initTheme() {
+            let saved = null;
+            try { saved = localStorage.getItem("theme"); } catch (e) {}
+            if (saved === "light" || saved === "dark") {
+                applyTheme(saved);
+            } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+                applyTheme("dark");
+            } else {
+                applyTheme("light");
             }
-
-            const element = document.getElementById(elementId);
-
-            element.textContent = text;
-
-            element.className = "msg " + (isSuccess ? "ok" : "err");
         }
 
+        function toggleTheme() {
+            const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+            applyTheme(cur === "dark" ? "light" : "dark");
+        }
 
+        // ===== HELPERS =====
         function escapeHTML(value) {
-
-            return String(value ?? "-").replace(/[&<>"']/g, char => ({
-                "&": "&amp;",
-                "<": "&lt;",
-                ">": "&gt;",
-                '"': "&quot;",
-                "'": "&#39;"
-            })[char]);
+            if (value === null || value === undefined) return "-";
+            return String(value)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
         }
-
 
         function buildTable(headings, rows) {
-
-            if (!rows || rows.length === 0) {
-                return "<p>No data found.</p>";
-            }
-
-            let html = "<table><tr>";
-
-            for (const heading of headings) {
-                html += "<th>" + escapeHTML(heading) + "</th>";
-            }
-
-            html += "</tr>";
-
-            for (const row of rows) {
-
+            let html = '<div class="table-wrap"><table><thead><tr>';
+            headings.forEach(h => { html += "<th>" + escapeHTML(h) + "</th>"; });
+            html += "</tr></thead><tbody>";
+            rows.forEach(r => {
                 html += "<tr>";
-
-                for (const cell of row) {
-                    html += "<td>" + escapeHTML(cell) + "</td>";
-                }
-
+                r.forEach(c => { html += "<td>" + escapeHTML(c) + "</td>"; });
                 html += "</tr>";
-            }
-
-            html += "</table>";
-
+            });
+            html += "</tbody></table></div>";
             return html;
         }
 
+        function showToast(text, type = "ok") {
+            const container = document.getElementById("toast_container");
+            const el = document.createElement("div");
+            el.className = "toast " + (type === "err" ? "err" : "ok");
+            el.textContent = text;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 3500);
+        }
 
-        // =========================================
-        // COMMON AUTHENTICATED API REQUEST
-        // =========================================
+        function showMessage(id, text, ok) {
+            showToast(text, ok ? "ok" : "err");
+        }
+
+        function extractApiError(result, fallback) {
+            if (!result || !result.detail) return fallback;
+            if (Array.isArray(result.detail)) return result.detail.map(i => i.msg || String(i)).join("; ");
+            return String(result.detail);
+        }
 
         async function apiRequest(url, options = {}) {
-
-            if (!accessToken) {
-                logoutUser();
-                throw new Error("Please login first.");
-            }
-
-            const headers = {
-                ...(options.headers || {}),
-                "Authorization": "Bearer " + accessToken
-            };
-
-            const response = await fetch(url, {
-                ...options,
-                headers
-            });
-
+            const headers = Object.assign({}, options.headers || {});
+            if (accessToken) headers["Authorization"] = "Bearer " + accessToken;
+            const response = await fetch(url, Object.assign({}, options, { headers }));
             if (response.status === 401) {
-
                 logoutUser();
-
-                throw new Error("Session expired. Please login again.");
+                throw new Error("Session expired. Please sign in again.");
             }
-
             return response;
         }
 
-
-        // =========================================
-        // SCREEN MANAGEMENT
-        // =========================================
-
-        function showLogin() {
-
-            document.getElementById("register_section").classList.add("hidden");
-
-            document.getElementById("login_section").classList.remove("hidden");
-
-            document.getElementById("dashboard").classList.add("hidden");
+        function skeletonHtml(rows = 4) {
+            let s = "";
+            for (let i = 0; i < rows; i++) s += '<div class="skeleton"></div>';
+            return s;
         }
 
-
-        function showRegister() {
-
-            document.getElementById("login_section").classList.add("hidden");
-
-            document.getElementById("register_section").classList.remove("hidden");
-
-            document.getElementById("dashboard").classList.add("hidden");
+        // ===== MODAL & FOCUS TRAP =====
+        function openModal(title, bodyHtml) {
+            lastFocusedEl = document.activeElement;
+            document.getElementById("modal_title").textContent = title;
+            document.getElementById("modal_body").innerHTML = bodyHtml;
+            document.getElementById("modal_backdrop").classList.remove("hidden");
+            const first = document.getElementById("modal_box").querySelector("input, select, button");
+            if (first) first.focus();
         }
 
-
-        function showDashboard(user) {
-
-            document.getElementById("register_section").classList.add("hidden");
-
-            document.getElementById("login_section").classList.add("hidden");
-
-            document.getElementById("dashboard").classList.remove("hidden");
-
-            document.getElementById("welcome_user").textContent =
-                "Welcome, " + user.username + "!";
-
-            switchTab("analytics");
-            loadAnalyticsDashboard();
-
+        function closeModal() {
+            document.getElementById("modal_backdrop").classList.add("hidden");
+            document.getElementById("modal_body").innerHTML = "";
+            if (lastFocusedEl && typeof lastFocusedEl.focus === "function") lastFocusedEl.focus();
         }
 
-
-        // =========================================
-        // USER REGISTRATION
-        // =========================================
-
-        async function registerUser() {
-
-            const data = {
-
-                username: document.getElementById("reg_username").value.trim(),
-
-                email: document.getElementById("reg_email").value.trim(),
-
-                password: document.getElementById("reg_password").value
-
-            };
-
-            if (!data.username || !data.email || !data.password) {
-
-                showMessage("reg_msg", "Please fill all fields.", false);
-
-                return;
+        document.addEventListener("keydown", e => {
+            const backdrop = document.getElementById("modal_backdrop");
+            if (backdrop.classList.contains("hidden")) return;
+            if (e.key === "Escape") closeModal();
+            if (e.key === "Tab") {
+                const focusables = Array.from(document.getElementById("modal_box").querySelectorAll("input, select, button"));
+                if (!focusables.length) return;
+                const first = focusables[0], last = focusables[focusables.length - 1];
+                if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
             }
+        });
 
+        // ===== AUTH =====
+        function toggleAuthMode(showReg) {
+            document.getElementById("login_form").classList.toggle("hidden", showReg);
+            document.getElementById("register_form").classList.toggle("hidden", !showReg);
+            document.getElementById("auth_title").textContent = showReg ? "Create Account" : "Sign In";
+        }
+
+        document.getElementById("login_form").addEventListener("submit", async e => {
+            e.preventDefault();
+            const u = document.getElementById("login_username").value.trim();
+            const p = document.getElementById("login_password").value;
+            document.getElementById("login_username_err").textContent = u ? "" : "Username is required.";
+            document.getElementById("login_password_err").textContent = p ? "" : "Password is required.";
+            if (!u || !p) return;
+
+            const btn = document.getElementById("login_submit_btn");
+            btn.disabled = true;
             try {
-
-                const response = await fetch(BASE_URL + "/auth/register", {
-
+                const body = new URLSearchParams({ username: u, password: p });
+                const res = await fetch(BASE_URL + "/auth/login", {
                     method: "POST",
-
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-
-                    body: JSON.stringify(data)
-
+                    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                    body
                 });
-
-                const result = await response.json();
-
-                if (response.ok) {
-
-                    showMessage(
-                        "reg_msg",
-                        "Registration successful! Please login.",
-                        true
-                    );
-
-                    document.getElementById("login_username").value = data.username;
-
-                    setTimeout(showLogin, 1000);
-
-                } else {
-
-                    showMessage(
-                        "reg_msg",
-                        result.detail || "Registration failed.",
-                        false
-                    );
-
-                }
-
-            } catch (error) {
-
-                showMessage("reg_msg", error.message, false);
-
-            }
-
-        }
-
-
-        // =========================================
-        // USER LOGIN
-        // =========================================
-
-        async function loginUser() {
-
-            const username = document.getElementById("login_username").value.trim();
-
-            const password = document.getElementById("login_password").value;
-
-            if (!username || !password) {
-
-                showMessage("login_msg", "Enter username and password.", false);
-
-                return;
-            }
-
-            try {
-
-                // OAuth2PasswordRequestForm expects form-urlencoded data
-
-                const formData = new URLSearchParams();
-
-                formData.append("username", username);
-
-                formData.append("password", password);
-
-                formData.append("grant_type", "password");
-
-                const response = await fetch(BASE_URL + "/auth/login", {
-
-                    method: "POST",
-
-                    headers: {
-                        "Content-Type": "application/x-www-form-urlencoded"
-                    },
-
-                    body: formData
-
-                });
-
-                const result = await response.json();
-
-                if (!response.ok) {
-
-                    showMessage(
-                        "login_msg",
-                        result.detail || "Login failed.",
-                        false
-                    );
-
-                    return;
-                }
-
-                // Store JWT for this browser tab session
-
-                accessToken = result.access_token;
-
+                const data = await res.json();
+                if (!res.ok) throw new Error(extractApiError(data, "Login failed."));
+                accessToken = data.access_token;
                 sessionStorage.setItem("access_token", accessToken);
-
-                // Get authenticated user details
-
-                const profileResponse = await apiRequest(BASE_URL + "/auth/me");
-
-                const user = await profileResponse.json();
-
-                showDashboard(user);
-
-            } catch (error) {
-
-                showMessage("login_msg", error.message, false);
-
+                await checkExistingSession();
+            } catch (err) {
+                showToast(err.message, "err");
+            } finally {
+                btn.disabled = false;
             }
+        });
 
-        }
+        document.getElementById("register_form").addEventListener("submit", async e => {
+            e.preventDefault();
+            const u = document.getElementById("reg_username").value.trim();
+            const em = document.getElementById("reg_email").value.trim();
+            const p = document.getElementById("reg_password").value;
+            document.getElementById("reg_username_err").textContent = u.length >= 3 ? "" : "Min 3 characters.";
+            document.getElementById("reg_email_err").textContent = em.includes("@") ? "" : "Valid email required.";
+            document.getElementById("reg_password_err").textContent = p.length >= 8 ? "" : "Min 8 characters.";
+            if (u.length < 3 || !em.includes("@") || p.length < 8) return;
 
-
-        // =========================================
-        // USER LOGOUT
-        // =========================================
+            const btn = document.getElementById("reg_submit_btn");
+            btn.disabled = true;
+            try {
+                const res = await fetch(BASE_URL + "/auth/register", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ username: u, email: em, password: p })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(extractApiError(data, "Registration failed."));
+                showToast("Account created. Please sign in.");
+                toggleAuthMode(false);
+            } catch (err) {
+                showToast(err.message, "err");
+            } finally {
+                btn.disabled = false;
+            }
+        });
 
         function logoutUser() {
-
             accessToken = null;
-
             sessionStorage.removeItem("access_token");
-
-            document.getElementById("dashboard").classList.add("hidden");
-
-            document.getElementById("login_section").classList.remove("hidden");
-
-            document.getElementById("register_section").classList.add("hidden");
-
-            document.getElementById("login_password").value = "";
-
-            showMessage("login_msg", "You have been logged out.", true);
-
+            document.getElementById("app_shell").classList.add("hidden");
+            document.getElementById("auth_screen").classList.remove("hidden");
         }
 
+        // ===== ROUTING =====
+        const ROUTES = ["analytics", "employees", "projects", "reports", "data-quality"];
+        const ROUTE_TITLES = {
+            "analytics": "Analytics",
+            "employees": "Employees",
+            "projects": "Projects",
+            "reports": "Reports",
+            "data-quality": "Data Quality"
+        };
 
-        // =========================================
-        // 1. ADD EMPLOYEE
-        // =========================================
+        function toggleDrawer() {
+            document.getElementById("sidebar").classList.toggle("open");
+        }
 
-        async function addEmployee() {
+        function navigate(route) {
+            if (!ROUTES.includes(route)) route = "analytics";
+            window.location.hash = "#/" + route;
+            renderRoute(route);
+            document.getElementById("sidebar").classList.remove("open");
+        }
 
-            const data = {
+        function renderRoute(route) {
+            if (!ROUTES.includes(route)) route = "analytics";
+            ROUTES.forEach(r => {
+                document.getElementById("view_" + r).classList.toggle("hidden", r !== route);
+            });
+            document.querySelectorAll(".nav-item").forEach(btn => {
+                btn.classList.toggle("active", btn.dataset.route === route);
+            });
+            document.getElementById("page_title").textContent = ROUTE_TITLES[route];
 
-                name: document.getElementById("add_name").value,
+            if (route === "analytics") loadAnalytics();
+            if (route === "employees") loadEmployees();
+            if (route === "projects") loadProjects();
+            if (route === "data-quality") loadDataQuality();
+        }
 
-                department: document.getElementById("add_department").value,
+        window.addEventListener("hashchange", () => {
+            if (!accessToken) return;
+            const route = window.location.hash.replace(/^#\/?/, "");
+            renderRoute(route);
+        });
 
-                salary: Number(document.getElementById("add_salary").value),
+        // ===== ANALYTICS & DATA QUALITY =====
+        function renderBarChartSvg(items, labelKey, valueKey, color, chartId) {
+            if (!items || !items.length) return '<div class="empty-state">No data available.</div>';
+            const maxVal = Math.max(...items.map(i => Number(i[valueKey]) || 0), 1);
+            const rowH = 28, width = 360, labelW = 125, barMax = 175, height = items.length * rowH + 10;
+            let svg = '<svg viewBox="0 0 ' + width + " " + height + '" width="100%" role="img" aria-label="' + escapeHTML(chartId) + '">';
+            items.forEach((item, idx) => {
+                const y = idx * rowH + 6;
+                const val = Number(item[valueKey]) || 0;
+                const barW = Math.max(2, Math.round((val / maxVal) * barMax));
+                svg += '<text x="0" y="' + (y + 14) + '" font-size="11" fill="currentColor">' + escapeHTML(String(item[labelKey] || "").slice(0, 16)) + "</text>";
+                svg += '<rect x="' + labelW + '" y="' + (y + 2) + '" width="' + barW + '" height="16" rx="3" fill="' + color + '" />';
+                svg += '<text x="' + (labelW + barW + 6) + '" y="' + (y + 14) + '" font-size="11" fill="currentColor">' + escapeHTML(val.toLocaleString()) + "</text>";
+            });
+            svg += "</svg>";
+            return svg;
+        }
 
-                is_active: true
+        function toggleChartData(id) {
+            document.getElementById(id).classList.toggle("hidden");
+        }
 
-            };
+        async function fetchAnalyticsData(deptName = "") {
+            let t = parseInt(document.getElementById("overload_threshold").value, 10);
+            if (isNaN(t) || t < 2 || t > 20) { t = 3; document.getElementById("overload_threshold").value = "3"; }
+            const path = deptName
+                ? "/analytics/department/" + encodeURIComponent(deptName) + "?overload_threshold=" + t
+                : "/analytics/summary?overload_threshold=" + t;
+            const res = await apiRequest(BASE_URL + path);
+            const data = await res.json();
+            if (!res.ok) throw new Error(extractApiError(data, "Failed to load analytics."));
+            return data;
+        }
 
+        async function loadAnalytics(deptName = "") {
+            const body = document.getElementById("analytics_body");
+            body.innerHTML = skeletonHtml(5);
             try {
-
-                const response = await apiRequest(BASE_URL + "/employees", {
-
-                    method: "POST",
-
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-
-                    body: JSON.stringify(data)
-
+                const data = await fetchAnalyticsData(deptName);
+                if (!deptName) {
+                    analyticsCache = data;
+                    const sel = document.getElementById("dept_drilldown");
+                    const cur = sel.value;
+                    sel.innerHTML = '<option value="">All Departments (Company)</option>';
+                    (data.departments || []).forEach(d => {
+                        const opt = document.createElement("option");
+                        opt.value = d.department;
+                        opt.textContent = d.department;
+                        sel.appendChild(opt);
+                    });
+                    sel.value = cur;
+                }
+                const k = data.kpis || {};
+                let html = '<div class="kpi-grid">';
+                [
+                    ["Active", k.active],
+                    ["Avg Salary", k.avg_salary_active != null ? salaryFormatter.format(k.avg_salary_active) : "-"],
+                    ["Median Salary", k.median_salary_active != null ? salaryFormatter.format(k.median_salary_active) : "-"],
+                    ["Total Payroll", k.total_salary_cost_active != null ? salaryFormatter.format(k.total_salary_cost_active) : "-"],
+                    ["Utilization", k.utilization_pct != null ? k.utilization_pct + "%" : "-"],
+                    ["Bench", k.bench_count],
+                    ["Data Quality", k.data_quality_score_pct != null ? k.data_quality_score_pct + "%" : "-"]
+                ].forEach(([lbl, val]) => {
+                    html += '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(lbl) + '</div><div class="kpi-value">' + escapeHTML(val) + "</div></div>";
                 });
+                html += "</div>";
 
-                const result = await response.json();
+                const deptItems = data.departments || [];
+                const binItems = ((data.salary_distribution && data.salary_distribution.bins) || []).map(b => ({ range: b.from + "-" + b.to, count: b.count }));
+                const projItems = Object.entries((data.projects && data.projects.by_status) || {}).map(([s, c]) => ({ status: s, count: c }));
 
-                if (response.ok) {
+                html += '<div class="chart-grid">';
+                html += '<div class="card"><h3>Headcount by Department</h3>' + renderBarChartSvg(deptItems, "department", "headcount", "#1f5f8b", "Headcount by Department") +
+                    '<button type="button" class="link-btn" onclick="toggleChartData(\'tbl_dept_chart\')">View data</button><div id="tbl_dept_chart" class="hidden">' +
+                    buildTable(["Department", "Headcount"], deptItems.map(d => [d.department, d.headcount])) + "</div></div>";
+                html += '<div class="card"><h3>Salary Distribution</h3>' + renderBarChartSvg(binItems, "range", "count", "#1b6e35", "Salary Distribution") +
+                    '<button type="button" class="link-btn" onclick="toggleChartData(\'tbl_sal_chart\')">View data</button><div id="tbl_sal_chart" class="hidden">' +
+                    buildTable(["Range", "Count"], binItems.map(b => [b.range, b.count])) + "</div></div>";
+                html += '<div class="card"><h3>Project Status</h3>' + renderBarChartSvg(projItems, "status", "count", "#5c7cfa", "Project Status") +
+                    '<button type="button" class="link-btn" onclick="toggleChartData(\'tbl_proj_chart\')">View data</button><div id="tbl_proj_chart" class="hidden">' +
+                    buildTable(["Status", "Count"], projItems.map(p => [p.status, p.count])) + "</div></div>";
+                html += "</div>";
 
-                    showMessage(
-                        "add_msg",
-                        result.message + " (ID: " + result.employee_id + ")",
-                        true
-                    );
-
-                } else {
-
-                    showMessage(
-                        "add_msg",
-                        result.detail || "Unable to add employee.",
-                        false
-                    );
-
+                if (data.insights && data.insights.length) {
+                    html += "<h3>Executive Insights</h3><ul>" + data.insights.map(i => "<li>" + escapeHTML(i) + "</li>").join("") + "</ul>";
                 }
-
-            } catch (error) {
-
-                showMessage("add_msg", error.message, false);
-
+                body.innerHTML = html;
+            } catch (err) {
+                body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + ' <button type="button" onclick="loadAnalytics()">Retry</button></div>';
             }
-
         }
 
+        function loadDepartmentDrilldown() {
+            loadAnalytics(document.getElementById("dept_drilldown").value);
+        }
 
-        // =========================================
-        // 2. LOAD EMPLOYEES
-        // =========================================
+        const DQ_EXPLANATIONS = {
+            "Blank name or department": "Employee name or department is empty after trimming.",
+            "Placeholder text": "Name or department matches a placeholder word (e.g. test, demo, string).",
+            "Invalid or non-positive salary": "Salary is missing, non-numeric, or <= 0.",
+            "Duplicate record": "Duplicate (name, department, salary); kept active then lowest ID."
+        };
 
+        async function loadDataQuality() {
+            const body = document.getElementById("dq_body");
+            body.innerHTML = skeletonHtml(4);
+            try {
+                const data = analyticsCache || await fetchAnalyticsData();
+                const dq = data.data_quality || {};
+                let html = "<p><strong>Score:</strong> " + escapeHTML(dq.score_pct != null ? dq.score_pct + "%" : "-") +
+                    " | <strong>Excluded rows:</strong> " + escapeHTML(dq.excluded_count) + "</p>";
+                const issues = dq.issues || [];
+                html += issues.length
+                    ? buildTable(["Rule", "Count", "Explanation"], issues.map(i => [i.rule, i.count, DQ_EXPLANATIONS[i.rule] || ""]))
+                    : '<div class="empty-state">No data quality issues detected.</div>';
+                body.innerHTML = html;
+            } catch (err) {
+                body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + ' <button type="button" onclick="loadDataQuality()">Retry</button></div>';
+            }
+        }
+
+        // ===== EMPLOYEES VIEW =====
         async function loadEmployees() {
-
+            const body = document.getElementById("employees_body");
+            body.innerHTML = skeletonHtml(5);
             try {
+                const [resAct, resDeact] = await Promise.all([
+                    apiRequest(BASE_URL + "/employees"),
+                    apiRequest(BASE_URL + "/employees/deactivated")
+                ]);
+                const dAct = await resAct.json();
+                const dDeact = await resDeact.json();
+                if (!resAct.ok) throw new Error(extractApiError(dAct, "Failed to load employees."));
+                const activeRows = (dAct.employees || []).map(r => ({ id: r[0], name: r[1], department: r[2], salary: r[3], is_active: true }));
+                const deactRows = (dDeact.deactivated_employees || []).map(r => ({ id: r[0], name: r[1], department: r[2], salary: r[3], is_active: false }));
+                empList = activeRows.concat(deactRows);
 
-                const response = await apiRequest(BASE_URL + "/employees");
-
-                const result = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(result.detail || "Unable to load employees.");
-                }
-
-                document.getElementById("emp_table").innerHTML = buildTable(
-
-                    ["ID", "Name", "Department", "Salary", "Active"],
-
-                    result.employees
-
-                );
-
-            } catch (error) {
-
-                document.getElementById("emp_table").textContent = error.message;
-
+                const depts = Array.from(new Set(empList.map(e => e.department))).sort();
+                const sel = document.getElementById("emp_dept_filter");
+                const cur = sel.value;
+                sel.innerHTML = '<option value="">All</option>';
+                depts.forEach(d => {
+                    const opt = document.createElement("option");
+                    opt.value = d; opt.textContent = d;
+                    sel.appendChild(opt);
+                });
+                sel.value = cur;
+                renderEmployeesTable();
+            } catch (err) {
+                body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + ' <button type="button" onclick="loadEmployees()">Retry</button></div>';
             }
-
         }
 
+        function getFilteredEmployees() {
+            const q = document.getElementById("emp_search").value.trim().toLowerCase();
+            const dept = document.getElementById("emp_dept_filter").value;
+            const status = document.getElementById("emp_status_filter").value;
+            return empList.filter(e => {
+                if (status === "active" && !e.is_active) return false;
+                if (status === "deactivated" && e.is_active) return false;
+                if (dept && e.department !== dept) return false;
+                if (q && !e.name.toLowerCase().includes(q) && !e.department.toLowerCase().includes(q)) return false;
+                return true;
+            }).sort((a, b) => {
+                const va = a[empSortCol], vb = b[empSortCol];
+                if (va < vb) return empSortAsc ? -1 : 1;
+                if (va > vb) return empSortAsc ? 1 : -1;
+                return 0;
+            });
+        }
 
-        // =========================================
-        // 3. UPDATE EMPLOYEE
-        // POST METHOD
-        // =========================================
+        function sortEmployees(col) {
+            if (empSortCol === col) empSortAsc = !empSortAsc;
+            else { empSortCol = col; empSortAsc = true; }
+            renderEmployeesTable();
+        }
 
-        async function updateEmployee() {
+        function toggleSalaries() {
+            showSalaries = !showSalaries;
+            document.getElementById("toggle_salary_btn").textContent = showSalaries ? "Hide Salaries" : "Show Salaries";
+            renderEmployeesTable();
+        }
 
-            const id = document.getElementById("upd_id").value;
-
-            if (!id) {
-
-                showMessage("upd_msg", "Employee ID is required.", false);
-
+        function renderEmployeesTable() {
+            const body = document.getElementById("employees_body");
+            const filtered = getFilteredEmployees();
+            if (!filtered.length) {
+                body.innerHTML = '<div class="empty-state">No employees match the current filters.</div>';
                 return;
             }
+            const pageSize = parseInt(document.getElementById("emp_page_size").value, 10) || 10;
+            const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+            if (empPage > totalPages) empPage = totalPages;
+            const slice = filtered.slice((empPage - 1) * pageSize, empPage * pageSize);
 
-            const data = {};
+            let html = '<div class="table-wrap"><table><thead><tr>' +
+                '<th class="sortable" onclick="sortEmployees(\'id\')">ID</th>' +
+                '<th class="sortable" onclick="sortEmployees(\'name\')">Name</th>' +
+                '<th class="sortable" onclick="sortEmployees(\'department\')">Department</th>' +
+                '<th class="sortable" onclick="sortEmployees(\'salary\')">Salary</th>' +
+                '<th>Status</th><th>Actions</th></tr></thead><tbody>';
 
-            const name = document.getElementById("upd_name").value;
+            slice.forEach(e => {
+                const sal = showSalaries ? salaryFormatter.format(e.salary) : "••••••";
+                const badge = e.is_active ? '<span class="badge badge-ok">Active</span>' : '<span class="badge badge-err">Deactivated</span>';
+                html += "<tr><td>" + escapeHTML(e.id) + "</td><td>" + escapeHTML(e.name) + "</td><td>" + escapeHTML(e.department) +
+                    "</td><td>" + escapeHTML(sal) + "</td><td>" + badge + '</td><td style="white-space:nowrap;">' +
+                    '<button type="button" class="secondary" onclick="openEmployeeModal(' + Number(e.id) + ')">Edit</button> ' +
+                    (e.is_active
+                        ? '<button type="button" class="secondary" onclick="confirmToggleEmployee(' + Number(e.id) + ', false)">Deactivate</button> '
+                        : '<button type="button" class="secondary" onclick="confirmToggleEmployee(' + Number(e.id) + ', true)">Reactivate</button> ') +
+                    '<button type="button" class="danger" onclick="confirmDeleteEmployee(' + Number(e.id) + ')">Delete</button>' +
+                    "</td></tr>";
+            });
+            html += "</tbody></table></div>";
+            html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:13px;">' +
+                '<span>Page ' + empPage + " of " + totalPages + " (" + filtered.length + " total)</span>" +
+                '<div><button type="button" class="secondary" ' + (empPage <= 1 ? "disabled" : "") + ' onclick="empPage--;renderEmployeesTable()">Prev</button> ' +
+                '<button type="button" class="secondary" ' + (empPage >= totalPages ? "disabled" : "") + ' onclick="empPage++;renderEmployeesTable()">Next</button></div></div>';
+            body.innerHTML = html;
+        }
 
-            const department = document.getElementById("upd_department").value;
+        function csvSafeCell(val) {
+            let s = String(val ?? "");
+            if (/^[=+\-@]/.test(s)) s = "'" + s;
+            return '"' + s.replace(/"/g, '""') + '"';
+        }
 
-            const salary = document.getElementById("upd_salary").value;
+        function exportEmployeesCsv() {
+            const rows = getFilteredEmployees();
+            const lines = [["ID", "Name", "Department", "Salary", "Status"].map(csvSafeCell).join(",")];
+            rows.forEach(e => {
+                lines.push([e.id, e.name, e.department, showSalaries ? e.salary : "HIDDEN", e.is_active ? "Active" : "Deactivated"].map(csvSafeCell).join(","));
+            });
+            const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = "employees.csv";
+            a.click();
+        }
 
-            if (name !== "") {
-                data.name = name;
-            }
+        function openEmployeeModal(empId) {
+            const emp = empId ? empList.find(e => e.id === empId) : null;
+            openModal(emp ? "Edit Employee #" + emp.id : "Add Employee",
+                '<label for="m_emp_name">Name</label><input id="m_emp_name" value="' + escapeHTML(emp ? emp.name : "") + '">' +
+                '<label for="m_emp_dept">Department</label><input id="m_emp_dept" value="' + escapeHTML(emp ? emp.department : "") + '">' +
+                '<label for="m_emp_sal">Salary</label><input type="number" id="m_emp_sal" value="' + escapeHTML(emp ? emp.salary : "") + '">' +
+                '<div class="modal-actions"><button type="button" class="secondary" onclick="closeModal()">Cancel</button>' +
+                '<button type="button" onclick="saveEmployee(' + (emp ? Number(emp.id) : "null") + ')">Save</button></div>');
+        }
 
-            if (department !== "") {
-                data.department = department;
-            }
-
-            if (salary !== "") {
-                data.salary = Number(salary);
-            }
-
-            if (Object.keys(data).length === 0) {
-
-                showMessage("upd_msg", "Enter at least one field to update.", false);
-
+        async function saveEmployee(empId) {
+            const name = document.getElementById("m_emp_name").value.trim();
+            const department = document.getElementById("m_emp_dept").value.trim();
+            const salary = parseInt(document.getElementById("m_emp_sal").value, 10);
+            if (!name || !department || isNaN(salary) || salary <= 0) {
+                showToast("Valid name, department, and positive salary required.", "err");
                 return;
             }
-
             try {
-
-                const response = await apiRequest(
-                    BASE_URL + "/employees/update/" + id,
-                    {
-                        method: "POST",
-
-                        headers: {
-                            "Content-Type": "application/json"
-                        },
-
-                        body: JSON.stringify(data)
-                    }
-                );
-
-                const result = await response.json();
-
-                if (response.ok) {
-
-                    showMessage(
-                        "upd_msg",
-                        result.message + " | Updated: " + result.updated_fields.join(", "),
-                        true
-                    );
-
-                } else {
-
-                    showMessage(
-                        "upd_msg",
-                        result.detail || "Update failed.",
-                        false
-                    );
-
-                }
-
-            } catch (error) {
-
-                showMessage("upd_msg", error.message, false);
-
+                const url = empId ? BASE_URL + "/employees/update/" + empId : BASE_URL + "/employees";
+                const res = await apiRequest(url, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name, department, salary })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(extractApiError(data, "Save failed."));
+                closeModal();
+                showToast(empId ? "Employee updated." : "Employee added.");
+                loadEmployees();
+            } catch (err) {
+                showToast(err.message, "err");
             }
-
         }
 
+        function confirmToggleEmployee(empId, reactivate) {
+            openModal(reactivate ? "Reactivate Employee" : "Deactivate Employee",
+                "<p>Are you sure you want to " + (reactivate ? "reactivate" : "deactivate") + " employee #" + escapeHTML(empId) + "?</p>" +
+                '<div class="modal-actions"><button type="button" class="secondary" onclick="closeModal()">Cancel</button>' +
+                '<button type="button" onclick="toggleEmployeeStatus(' + Number(empId) + ", " + reactivate + ')">Confirm</button></div>');
+        }
 
-        // =========================================
-        // 4. DEACTIVATE EMPLOYEE
-        // =========================================
+        async function toggleEmployeeStatus(empId, reactivate) {
+            try {
+                const path = reactivate ? "/employees/reactivate/" : "/employees/deactivate/";
+                const res = await apiRequest(BASE_URL + path + empId, { method: "POST" });
+                const data = await res.json();
+                if (!res.ok) throw new Error(extractApiError(data, "Action failed."));
+                closeModal();
+                showToast(reactivate ? "Employee reactivated." : "Employee deactivated.");
+                loadEmployees();
+            } catch (err) {
+                showToast(err.message, "err");
+            }
+        }
 
-        async function deactivateEmployee() {
+        function confirmDeleteEmployee(empId) {
+            openModal("Delete Employee Permanently",
+                "<p>This action is permanent. Type <strong>" + escapeHTML(empId) + "</strong> to confirm.</p>" +
+                '<input id="m_del_confirm" placeholder="Type employee ID">' +
+                '<div class="modal-actions"><button type="button" class="secondary" onclick="closeModal()">Cancel</button>' +
+                '<button type="button" class="danger" onclick="deleteEmployee(' + Number(empId) + ')">Delete</button></div>');
+        }
 
-            const id = document.getElementById("deact_id").value;
-
-            if (!id) {
-
-                showMessage("deact_msg", "Employee ID is required.", false);
-
+        async function deleteEmployee(empId) {
+            if (document.getElementById("m_del_confirm").value.trim() !== String(empId)) {
+                showToast("Employee ID does not match.", "err");
                 return;
             }
-
             try {
-
-                const response = await apiRequest(
-                    BASE_URL + "/employees/deactivate/" + id,
-                    {
-                        method: "POST"
-                    }
-                );
-
-                const result = await response.json();
-
-                if (response.ok) {
-
-                    showMessage("deact_msg", result.message, true);
-
-                } else {
-
-                    showMessage(
-                        "deact_msg",
-                        result.detail || "Deactivation failed.",
-                        false
-                    );
-
-                }
-
-            } catch (error) {
-
-                showMessage("deact_msg", error.message, false);
-
+                const res = await apiRequest(BASE_URL + "/employees/" + empId, { method: "DELETE" });
+                const data = await res.json();
+                if (!res.ok) throw new Error(extractApiError(data, "Delete failed."));
+                closeModal();
+                showToast("Employee deleted.");
+                loadEmployees();
+            } catch (err) {
+                showToast(err.message, "err");
             }
-
         }
 
-
-        // =========================================
-        // 5. REACTIVATE EMPLOYEE
-        // =========================================
-
-        async function loadDeactivatedEmployees() {
-
-            const dropdown = document.getElementById("reactivate_id");
-            dropdown.innerHTML = '<option value="">Loading...</option>';
-
+        // ===== PROJECTS VIEW =====
+        async function loadProjects() {
+            const body = document.getElementById("projects_body");
+            body.innerHTML = skeletonHtml(4);
             try {
-
-                // This endpoint should return:
-                // { "employees": [{ "id": 1, "name": "Ayu", ... }, ...] }
-                const response = await apiRequest(
-                    BASE_URL + "/employees/deactivated"
-                );
-
-                const result = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(result.detail || "Unable to load deactivated employees.");
-                }
-
-                const employees = result.employees || [];
-
-                dropdown.innerHTML = '<option value="">Select an employee</option>';
-
-                if (employees.length === 0) {
-                    dropdown.innerHTML = '<option value="">No deactivated employees found</option>';
-                    showMessage("reactivate_msg", "There are no deactivated employees.", true);
-                    return;
-                }
-
-                for (const employee of employees) {
-                    const option = document.createElement("option");
-                    option.value = employee.id;
-                    option.textContent =
-                        employee.id + " - " + employee.name +
-                        " (" + employee.department + ")";
-                    dropdown.appendChild(option);
-                }
-
-                showMessage("reactivate_msg", "Deactivated employees loaded.", true);
-
-            } catch (error) {
-
-                dropdown.innerHTML = '<option value="">Unable to load employees</option>';
-                showMessage("reactivate_msg", error.message, false);
-
+                const [projRes, analRes] = await Promise.all([
+                    apiRequest(BASE_URL + "/projects/reports"),
+                    apiRequest(BASE_URL + "/analytics/summary")
+                ]);
+                const pData = await projRes.json();
+                const aData = await analRes.json();
+                if (!projRes.ok) throw new Error(extractApiError(pData, "Failed to load projects."));
+                const attentionMap = {};
+                ((aData.projects && aData.projects.needs_attention) || []).forEach(p => { attentionMap[p.proj_id] = p.assignment_status; });
+                projectsCache = (pData.projects || []).map(r => {
+                    const pid = r[0], pname = r[1], eid = r[2], ename = r[3], dept = r[4], active = r[5];
+                    const status = !active ? "Closed" : (attentionMap[pid] || "Active");
+                    return { pid, pname, eid, ename, dept, status };
+                });
+                renderProjectsTable();
+            } catch (err) {
+                body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + ' <button type="button" onclick="loadProjects()">Retry</button></div>';
             }
-
         }
 
-
-        async function reactivateEmployee() {
-
-            const id = document.getElementById("reactivate_id").value;
-
-            if (!id) {
-                showMessage("reactivate_msg", "Please select an employee.", false);
+        function renderProjectsTable() {
+            const body = document.getElementById("projects_body");
+            const q = document.getElementById("proj_search").value.trim().toLowerCase();
+            const st = document.getElementById("proj_status_filter").value;
+            const rows = projectsCache.filter(p => {
+                if (st && p.status !== st) return false;
+                if (q && !String(p.pname).toLowerCase().includes(q) && !String(p.ename || "").toLowerCase().includes(q)) return false;
+                return true;
+            });
+            if (!rows.length) {
+                body.innerHTML = '<div class="empty-state">No projects match the current filters.</div>';
                 return;
             }
-
-            try {
-
-                const response = await apiRequest(
-                    BASE_URL + "/employees/reactivate/" + id,
-                    { method: "POST" }
-                );
-
-                const result = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(result.detail || "Reactivation failed.");
-                }
-
-                showMessage(
-                    "reactivate_msg",
-                    result.message || "Employee reactivated successfully.",
-                    true
-                );
-
-                // Refresh the dropdown so the reactivated employee disappears.
-                await loadDeactivatedEmployees();
-
-                // Refresh the employee table if it is currently being viewed.
-                await loadEmployees();
-
-            } catch (error) {
-
-                showMessage("reactivate_msg", error.message, false);
-
-            }
-
+            let html = '<div class="table-wrap"><table><thead><tr><th>ID</th><th>Project</th><th>Emp ID</th><th>Employee</th><th>Department</th><th>Status</th></tr></thead><tbody>';
+            rows.forEach(p => {
+                const cls = p.status === "Active" ? "badge-ok" : (p.status === "Closed" ? "badge-warn" : "badge-err");
+                html += "<tr><td>" + escapeHTML(p.pid) + "</td><td>" + escapeHTML(p.pname) + "</td><td>" + escapeHTML(p.eid) +
+                    "</td><td>" + escapeHTML(p.ename) + "</td><td>" + escapeHTML(p.dept) + '</td><td><span class="badge ' + cls + '">' + escapeHTML(p.status) + "</span></td></tr>";
+            });
+            html += "</tbody></table></div>";
+            body.innerHTML = html;
         }
 
-
-        // =========================================
-        // 6. CREATE PROJECT
-        // =========================================
+        function openProjectModal() {
+            openModal("Create Project",
+                '<label for="m_proj_name">Project Name</label><input id="m_proj_name">' +
+                '<label for="m_proj_emp">Employee ID (optional)</label><input type="number" id="m_proj_emp">' +
+                '<div class="modal-actions"><button type="button" class="secondary" onclick="closeModal()">Cancel</button>' +
+                '<button type="button" onclick="createProject()">Create</button></div>');
+        }
 
         async function createProject() {
-
-            const empId = document.getElementById("proj_emp_id").value;
-
-            const data = {
-
-                proj_name: document.getElementById("proj_name").value,
-
-                emp_id: empId === "" ? null : Number(empId),
-
-                is_active: true
-
-            };
-
+            const proj_name = document.getElementById("m_proj_name").value.trim();
+            const empRaw = document.getElementById("m_proj_emp").value.trim();
+            const emp_id = empRaw ? parseInt(empRaw, 10) : null;
+            if (!proj_name) { showToast("Project name is required.", "err"); return; }
             try {
-
-                const response = await apiRequest(BASE_URL + "/projects", {
-
+                const res = await apiRequest(BASE_URL + "/projects", {
                     method: "POST",
-
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-
-                    body: JSON.stringify(data)
-
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ proj_name, emp_id, is_active: true })
                 });
-
-                const result = await response.json();
-
-                if (response.ok) {
-
-                    showMessage(
-                        "proj_msg",
-                        result.message + " (ID: " + result.project_id + ")",
-                        true
-                    );
-
-                } else {
-
-                    showMessage(
-                        "proj_msg",
-                        result.detail || "Project creation failed.",
-                        false
-                    );
-
-                }
-
-            } catch (error) {
-
-                showMessage("proj_msg", error.message, false);
-
+                const data = await res.json();
+                if (!res.ok) throw new Error(extractApiError(data, "Failed to create project."));
+                closeModal();
+                showToast("Project created.");
+                loadProjects();
+            } catch (err) {
+                showToast(err.message, "err");
             }
-
         }
 
-
-        // =========================================
-        // 6. PROJECT REPORT
-        // =========================================
-
-        async function loadReport() {
-
-            const filter = document.getElementById("report_filter").value;
-
-            let url = BASE_URL + "/projects/reports";
-
-            if (filter !== "") {
-
-                url += "?proj_name=" + encodeURIComponent(filter);
-
-            }
-
+        // ===== REPORTS VIEW =====
+        async function loadProjectReport() {
+            const filter = document.getElementById("report_filter").value.trim();
+            const url = BASE_URL + "/projects/reports" + (filter ? "?proj_name=" + encodeURIComponent(filter) : "");
+            const target = document.getElementById("report_table");
+            target.innerHTML = skeletonHtml(3);
             try {
-
-                const response = await apiRequest(url);
-
-                const result = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(result.detail || "Unable to load report.");
-                }
-
-                document.getElementById("report_table").innerHTML = buildTable(
-
-                    [
-                        "Project ID",
-                        "Project Name",
-                        "Emp ID",
-                        "Employee",
-                        "Department",
-                        "Active"
-                    ],
-
-                    result.projects
-
-                );
-
-            } catch (error) {
-
-                document.getElementById("report_table").textContent = error.message;
-
+                const res = await apiRequest(url);
+                const data = await res.json();
+                if (!res.ok) throw new Error(extractApiError(data, "Unable to load report."));
+                target.innerHTML = buildTable(["Project ID", "Project Name", "Emp ID", "Employee", "Department", "Active"], data.projects || []);
+            } catch (err) {
+                target.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + "</div>";
             }
-
         }
-
-
-        // =========================================
-        // 8. EMPLOYEE PROJECT REPORT
-        // =========================================
 
         function setReportButtonsDisabled(disabled) {
             document.getElementById("rep_gen_btn").disabled = disabled;
@@ -1353,35 +1364,14 @@
             document.getElementById("rep_print_btn").disabled = disabled;
         }
 
-        function extractApiError(result, fallback) {
-            if (!result || !result.detail) {
-                return fallback;
-            }
-            if (Array.isArray(result.detail)) {
-                return result.detail.map(item => item.msg || String(item)).join("; ");
-            }
-            return String(result.detail);
-        }
-
         function renderEmployeeCard(emp) {
             const statusText = emp.employee_active ? "Active" : "Inactive";
             const summary = emp.summary || {};
-
-            let html = '<div class="box">';
-            html += "<h3>" + escapeHTML(emp.emp_name) + ' <span class="hint">(ID ' + escapeHTML(emp.emp_id) + " | " + escapeHTML(emp.department) + " | " + escapeHTML(statusText) + ")</span></h3>";
+            let html = '<div class="card"><h3>' + escapeHTML(emp.emp_name) + ' <span style="font-size:13px;color:var(--text-muted);">(ID ' +
+                escapeHTML(emp.emp_id) + " | " + escapeHTML(emp.department) + " | " + escapeHTML(statusText) + ")</span></h3>";
             html += "<p>Total: " + escapeHTML(summary.total_projects) + " | Active: " + escapeHTML(summary.active_projects) + " | Inactive: " + escapeHTML(summary.inactive_projects) + "</p>";
-
-            if (!emp.projects || emp.projects.length === 0) {
-                html += "<p>No projects assigned.</p>";
-            } else {
-                const rows = emp.projects.map(p => [
-                    p.project_id,
-                    p.project_name,
-                    p.project_status ? "Active" : "Inactive"
-                ]);
-                html += buildTable(["Project ID", "Project Name", "Status"], rows);
-            }
-
+            if (!emp.projects || !emp.projects.length) html += "<p>No projects assigned.</p>";
+            else html += buildTable(["Project ID", "Project Name", "Status"], emp.projects.map(p => [p.project_id, p.project_name, p.project_status ? "Active" : "Inactive"]));
             html += "</div>";
             return html;
         }
@@ -1390,37 +1380,24 @@
             const empId = document.getElementById("rep_emp_id").value.trim();
             const empName = document.getElementById("rep_emp_name").value.trim();
             const container = document.getElementById("emp_report");
-
             if (!empId && !empName) {
-                container.innerHTML = '<div class="msg err">Enter an employee ID or name.</div>';
+                container.innerHTML = '<div class="error-state">Enter an employee ID or name.</div>';
                 return;
             }
-
             const params = new URLSearchParams();
-            if (empId) {
-                params.append("emp_id", empId);
-            }
-            if (empName) {
-                params.append("name", empName);
-            }
-
+            if (empId) params.append("emp_id", empId);
+            if (empName) params.append("name", empName);
             container.textContent = "Loading...";
             setReportButtonsDisabled(true);
-
             try {
-                const response = await apiRequest(BASE_URL + "/reports/employee-projects?" + params.toString());
-                const result = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(extractApiError(result, "Unable to load employee report."));
-                }
-
-                const generatedText = result.generated_at ? new Date(result.generated_at).toLocaleString() : "-";
-                let html = '<div class="hint">Generated: ' + escapeHTML(generatedText) + " | Employees found: " + escapeHTML(result.total_employees) + "</div>";
-                html += (result.employees || []).map(renderEmployeeCard).join("");
-                container.innerHTML = html;
-            } catch (error) {
-                container.innerHTML = '<div class="msg err">' + escapeHTML(error.message) + "</div>";
+                const res = await apiRequest(BASE_URL + "/reports/employee-projects?" + params.toString());
+                const result = await res.json();
+                if (!res.ok) throw new Error(extractApiError(result, "Unable to load employee report."));
+                const gen = result.generated_at ? new Date(result.generated_at).toLocaleString() : "-";
+                container.innerHTML = '<p style="font-size:12px;color:var(--text-muted);">Generated: ' + escapeHTML(gen) + " | Employees found: " + escapeHTML(result.total_employees) + "</p>" +
+                    (result.employees || []).map(renderEmployeeCard).join("");
+            } catch (err) {
+                container.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + "</div>";
             } finally {
                 setReportButtonsDisabled(false);
             }
@@ -1428,254 +1405,49 @@
 
         async function loadOverallReport() {
             const container = document.getElementById("emp_report");
-
             container.textContent = "Loading...";
             setReportButtonsDisabled(true);
-
             try {
-                const response = await apiRequest(BASE_URL + "/reports/overall");
-                const result = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(extractApiError(result, "Unable to load overall report."));
-                }
-
+                const res = await apiRequest(BASE_URL + "/reports/overall");
+                const result = await res.json();
+                if (!res.ok) throw new Error(extractApiError(result, "Unable to load overall report."));
                 const cs = result.company_summary || {};
-                const generatedText = result.generated_at ? new Date(result.generated_at).toLocaleString() : "-";
-                let html = '<div class="hint">Generated: ' + escapeHTML(generatedText) + "</div>";
-                html += "<p>Employees: " + escapeHTML(cs.total_employees) +
-                    " | With projects: " + escapeHTML(cs.employees_with_projects) +
-                    " | Without projects: " + escapeHTML(cs.employees_without_projects) +
-                    " | Assigned projects: " + escapeHTML(cs.total_assigned_projects) +
+                const gen = result.generated_at ? new Date(result.generated_at).toLocaleString() : "-";
+                const summary = "<p>Employees: " + escapeHTML(cs.total_employees) + " | With projects: " + escapeHTML(cs.employees_with_projects) +
+                    " | Without projects: " + escapeHTML(cs.employees_without_projects) + " | Assigned projects: " + escapeHTML(cs.total_assigned_projects) +
                     " | Unassigned projects: " + escapeHTML(cs.unassigned_projects) + "</p>";
-
-                const rows = (result.employees || []).map(emp => [
-                    emp.emp_id,
-                    emp.emp_name,
-                    emp.department,
-                    emp.employee_active ? "Active" : "Inactive",
-                    emp.total_projects,
-                    emp.active_projects,
-                    emp.inactive_projects
-                ]);
-
-                html += buildTable(["ID", "Name", "Department", "Status", "Total", "Active", "Inactive"], rows);
-                container.innerHTML = html;
-            } catch (error) {
-                container.innerHTML = '<div class="msg err">' + escapeHTML(error.message) + "</div>";
+                const rows = (result.employees || []).map(e => [e.emp_id, e.emp_name, e.department, e.employee_active ? "Active" : "Inactive", e.total_projects, e.active_projects, e.inactive_projects]);
+                container.innerHTML = '<p style="font-size:12px;color:var(--text-muted);">Generated: ' + escapeHTML(gen) + "</p>" + summary +
+                    buildTable(["ID", "Name", "Department", "Status", "Total", "Active", "Inactive"], rows);
+            } catch (err) {
+                container.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + "</div>";
             } finally {
                 setReportButtonsDisabled(false);
             }
         }
 
-
-        // =========================================
-        // NAVIGATION, TOASTS & ANALYTICS DASHBOARD
-        // =========================================
-
-        function showToast(text, isError = false) {
-            const container = document.getElementById("toast_container");
-            const toast = document.createElement("div");
-            toast.className = isError ? "toast err" : "toast";
-            toast.textContent = text;
-            container.appendChild(toast);
-            setTimeout(() => toast.remove(), 3500);
-        }
-
-        function switchTab(tabName) {
-            ["analytics", "directory", "reports"].forEach(name => {
-                const panel = document.getElementById("tab_" + name);
-                if (panel) {
-                    panel.classList.toggle("hidden", name !== tabName);
-                }
-            });
-            document.querySelectorAll(".nav-tab").forEach(btn => {
-                btn.classList.toggle("active", btn.dataset.tab === tabName);
-            });
-        }
-
-        function formatCurrency(value) {
-            if (value === null || value === undefined) {
-                return "-";
-            }
-            return Number(value).toLocaleString();
-        }
-
-        function renderBarChartSvg(items, labelKey, valueKey, color) {
-            if (!items || items.length === 0) {
-                return '<div class="hint">No data available.</div>';
-            }
-            const maxVal = Math.max(...items.map(i => Number(i[valueKey]) || 0), 1);
-            const rowHeight = 28;
-            const width = 360;
-            const labelWidth = 120;
-            const barMaxWidth = 180;
-            const height = items.length * rowHeight + 10;
-
-            let svg = '<svg viewBox="0 0 ' + width + " " + height + '" width="100%" role="img">';
-            items.forEach((item, idx) => {
-                const y = idx * rowHeight + 6;
-                const val = Number(item[valueKey]) || 0;
-                const barW = Math.max(2, Math.round((val / maxVal) * barMaxWidth));
-                const label = String(item[labelKey] || "").slice(0, 16);
-                svg += '<text x="0" y="' + (y + 14) + '" font-size="11" fill="#243b53">' + escapeHTML(label) + "</text>";
-                svg += '<rect x="' + labelWidth + '" y="' + (y + 2) + '" width="' + barW + '" height="16" rx="3" fill="' + color + '" />';
-                svg += '<text x="' + (labelWidth + barW + 6) + '" y="' + (y + 14) + '" font-size="11" fill="#13293d">' + escapeHTML(formatCurrency(val)) + "</text>";
-            });
-            svg += "</svg>";
-            return svg;
-        }
-
-        async function loadAnalyticsDashboard() {
-            const container = document.getElementById("analytics_content");
-            const meta = document.getElementById("analytics_meta");
-            const btn = document.getElementById("refresh_analytics_btn");
-            const thresholdInput = document.getElementById("overload_threshold");
-
-            let threshold = parseInt(thresholdInput.value, 10);
-            if (isNaN(threshold) || threshold < 2 || threshold > 20) {
-                threshold = 3;
-                thresholdInput.value = "3";
-                showToast("Overload threshold must be between 2 and 20; reset to 3.", true);
-            }
-
-            btn.disabled = true;
-            container.textContent = "Loading analytics...";
-
-            try {
-                const response = await apiRequest(BASE_URL + "/analytics/summary?overload_threshold=" + encodeURIComponent(threshold));
-                const data = await response.json();
-                if (!response.ok) {
-                    throw new Error(extractApiError(data, "Unable to load analytics."));
-                }
-
-                const k = data.kpis || {};
-                const generatedText = data.generated_at ? new Date(data.generated_at).toLocaleString() : "-";
-                meta.textContent = "Last updated: " + generatedText + " | Records used: " + (k.records_used ?? 0) + " / " + (k.records_total ?? 0);
-
-                let html = '<div class="kpi-grid">';
-                const kpis = [
-                    ["Active Employees", k.active],
-                    ["Avg Salary", formatCurrency(k.avg_salary_active)],
-                    ["Median Salary", formatCurrency(k.median_salary_active)],
-                    ["Total Payroll", formatCurrency(k.total_salary_cost_active)],
-                    ["Utilization", k.utilization_pct !== null && k.utilization_pct !== undefined ? k.utilization_pct + "%" : "-"],
-                    ["Bench Count", k.bench_count],
-                    ["Data Quality", k.data_quality_score_pct !== null && k.data_quality_score_pct !== undefined ? k.data_quality_score_pct + "%" : "-"]
-                ];
-                kpis.forEach(([label, val]) => {
-                    html += '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(label) + '</div><div class="kpi-value">' + escapeHTML(val) + "</div></div>";
-                });
-                html += "</div>";
-
-                if (data.insights && data.insights.length > 0) {
-                    html += "<h3>Executive Insights</h3><ul class=\"insights-list\">";
-                    data.insights.forEach(line => {
-                        html += "<li>" + escapeHTML(line) + "</li>";
-                    });
-                    html += "</ul>";
-                }
-
-                const projStatusItems = Object.entries((data.projects && data.projects.by_status) || {}).map(([status, count]) => ({
-                    status: status,
-                    count: count
-                }));
-                const binItems = ((data.salary_distribution && data.salary_distribution.bins) || []).map(b => ({
-                    range: formatCurrency(b.from) + "-" + formatCurrency(b.to),
-                    count: b.count
-                }));
-
-                html += '<div class="chart-grid">';
-                html += '<div class="chart-card"><h3>Headcount by Department</h3>' + renderBarChartSvg(data.departments || [], "department", "headcount", "#1f5f8b") + "</div>";
-                html += '<div class="chart-card"><h3>Salary Distribution</h3>' + renderBarChartSvg(binItems, "range", "count", "#2b8a3e") + "</div>";
-                html += '<div class="chart-card"><h3>Project Status</h3>' + renderBarChartSvg(projStatusItems, "status", "count", "#5c7cfa") + "</div>";
-                html += "</div>";
-
-                html += "<h3>Department Breakdown</h3>";
-                const deptRows = (data.departments || []).map(d => [
-                    d.department,
-                    d.headcount,
-                    formatCurrency(d.avg_salary),
-                    formatCurrency(d.median_salary),
-                    d.vs_company_avg_pct !== null && d.vs_company_avg_pct !== undefined ? d.vs_company_avg_pct + "%" : "-",
-                    d.open_projects
-                ]);
-                html += deptRows.length
-                    ? buildTable(["Department", "Headcount", "Avg Salary", "Median Salary", "vs Avg %", "Open Projects"], deptRows)
-                    : '<div class="hint">No active departments.</div>';
-
-                const outliers = (data.salary_outliers && data.salary_outliers.rows) || [];
-                html += "<h3>Salary Outliers (1.5 x IQR)</h3>";
-                html += outliers.length
-                    ? buildTable(["ID", "Name", "Department", "Salary"], outliers.map(o => [o.id, o.name, o.department, formatCurrency(o.salary)]))
-                    : '<div class="hint">No salary outliers detected.</div>';
-
-                const attention = (data.projects && data.projects.needs_attention) || [];
-                html += "<h3>Projects Needing Attention</h3>";
-                html += attention.length
-                    ? buildTable(["Project ID", "Project Name", "Emp ID", "Status"], attention.map(p => [p.proj_id, p.proj_name, p.emp_id, p.assignment_status]))
-                    : '<div class="hint">All open projects are assigned to active employees.</div>';
-
-                const overloaded = (data.workload && data.workload.overloaded) || [];
-                html += "<h3>Overloaded Employees (" + escapeHTML(threshold) + "+ Open Projects)</h3>";
-                html += overloaded.length
-                    ? buildTable(["Emp ID", "Name", "Department", "Open Projects"], overloaded.map(w => [w.emp_id, w.name, w.department, w.project_count]))
-                    : '<div class="hint">No overloaded employees at this threshold.</div>';
-
-                const dqIssues = (data.data_quality && data.data_quality.issues) || [];
-                html += "<h3>Data Quality Issues</h3>";
-                html += dqIssues.length
-                    ? buildTable(["Rule", "Excluded Count"], dqIssues.map(i => [i.rule, i.count]))
-                    : '<div class="hint">No data quality issues found.</div>';
-
-                container.innerHTML = html;
-            } catch (error) {
-                container.innerHTML = '<div class="msg err">' + escapeHTML(error.message) + "</div>";
-            } finally {
-                btn.disabled = false;
-            }
-        }
-
-
-        // =========================================
-        // CHECK EXISTING SESSION ON PAGE LOAD
-        // =========================================
-
+        // ===== INIT =====
         async function checkExistingSession() {
-
             if (!accessToken) {
-
-                showRegister();
-
+                logoutUser();
                 return;
             }
-
             try {
-
-                const response = await apiRequest(BASE_URL + "/auth/me");
-
-                if (!response.ok) {
-                    throw new Error("Session expired.");
-                }
-
-                const user = await response.json();
-
-                showDashboard(user);
-
-            } catch (error) {
-
+                const res = await apiRequest(BASE_URL + "/auth/me");
+                if (!res.ok) throw new Error("Session expired.");
+                const user = await res.json();
+                document.getElementById("auth_screen").classList.add("hidden");
+                document.getElementById("app_shell").classList.remove("hidden");
+                document.getElementById("welcome_user").textContent = user.username;
+                const route = window.location.hash.replace(/^#\/?/, "") || "analytics";
+                renderRoute(route);
+            } catch (err) {
                 logoutUser();
-
             }
-
         }
 
-
-        // Start application
-
+        initTheme();
         checkExistingSession();
-
     </script>
-
 </body>
 </html>

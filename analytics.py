@@ -1,9 +1,11 @@
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
+from decimal import Decimal
+import numbers
 import statistics
 from typing import Callable
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 PLACEHOLDER_WORDS = {
     "string", "test", "abc", "xyz", "demo", "sample", "dummy", "asdf"
@@ -24,7 +26,40 @@ def _round_or_none(value: float | None, digits: int = 2) -> float | None:
     return round(value, digits)
 
 
-def _compute_analytics(emp_rows: list[tuple], proj_rows: list[tuple], overload_threshold: int) -> dict:
+def _is_valid_salary(salary) -> bool:
+    if salary is None or isinstance(salary, bool):
+        return False
+    if isinstance(salary, (numbers.Real, Decimal)):
+        return salary > 0
+    return False
+
+
+def _compute_analytics(
+    emp_rows: list[tuple],
+    proj_rows: list[tuple],
+    overload_threshold: int,
+    department_filter: str | None = None,
+) -> dict:
+    # Normalize department spelling BEFORE validation/dedup, matching the notebook
+    dept_spellings: defaultdict[str, Counter[str]] = defaultdict(Counter)
+    for _emp_id, _name, department, _salary, _is_active in emp_rows:
+        raw_dept = (department or "").strip()
+        if raw_dept:
+            dept_spellings[raw_dept.lower()][raw_dept] += 1
+
+    canonical_dept: dict[str, str] = {}
+    for lower_dept, counts in dept_spellings.items():
+        canonical_dept[lower_dept] = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+
+    if department_filter is not None:
+        target_lower = department_filter.strip().lower()
+        if target_lower not in canonical_dept:
+            raise HTTPException(status_code=404, detail="Department not found")
+        emp_rows = [
+            r for r in emp_rows
+            if (r[2] or "").strip().lower() == target_lower
+        ]
+
     records_total = len(emp_rows)
     issue_counts: Counter[str] = Counter()
 
@@ -34,45 +69,39 @@ def _compute_analytics(emp_rows: list[tuple], proj_rows: list[tuple], overload_t
     for emp_id, name, department, salary, is_active in emp_rows:
         raw_name = (name or "").strip()
         raw_dept = (department or "").strip()
+        norm_dept = canonical_dept.get(raw_dept.lower(), raw_dept) if raw_dept else ""
+
         all_emp_by_id[emp_id] = {
             "id": emp_id,
             "name": raw_name,
-            "department": raw_dept,
+            "department": norm_dept,
             "salary": salary,
             "is_active": bool(is_active),
         }
 
-        if not raw_name or not raw_dept:
+        row_bad = False
+        if not raw_name or not norm_dept:
             issue_counts["Blank name or department"] += 1
-            continue
+            row_bad = True
 
-        if raw_name.lower() in PLACEHOLDER_WORDS or raw_dept.lower() in PLACEHOLDER_WORDS:
+        if raw_name.lower() in PLACEHOLDER_WORDS or norm_dept.lower() in PLACEHOLDER_WORDS:
             issue_counts["Placeholder text"] += 1
-            continue
+            row_bad = True
 
-        if salary is None or not isinstance(salary, (int, float)) or salary <= 0:
+        if not _is_valid_salary(salary):
             issue_counts["Invalid or non-positive salary"] += 1
+            row_bad = True
+
+        if row_bad:
             continue
 
         valid_rows.append({
             "id": emp_id,
             "name": raw_name,
-            "department": raw_dept,
+            "department": norm_dept,
             "salary": int(salary),
             "is_active": bool(is_active),
         })
-
-    # Normalize department casing to the most common spelling (tie-breaker: alphabetical)
-    dept_spellings: defaultdict[str, Counter[str]] = defaultdict(Counter)
-    for row in valid_rows:
-        dept_spellings[row["department"].lower()][row["department"]] += 1
-
-    canonical_dept: dict[str, str] = {}
-    for lower_dept, counts in dept_spellings.items():
-        canonical_dept[lower_dept] = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
-
-    for row in valid_rows:
-        row["department"] = canonical_dept[row["department"].lower()]
 
     # Deduplicate on (name.lower(), department.lower(), salary), keeping active then lowest id
     dedup_groups: defaultdict[tuple[str, str, int], list[dict]] = defaultdict(list)
@@ -103,12 +132,15 @@ def _compute_analytics(emp_rows: list[tuple], proj_rows: list[tuple], overload_t
     median_salary_active = _round_or_none(statistics.median(active_salaries), 2) if active_salaries else None
     total_salary_cost_active = sum(active_salaries) if active_salaries else 0
 
-    # Project classification using ALL employee rows
+    # Project classification using ALL employee rows (or department-scoped rows)
     by_status: dict[str, int] = {status: 0 for status in PROJECT_STATUSES}
     needs_attention: list[dict] = []
     open_projects_by_emp: Counter[int] = Counter()
 
     for proj_id, proj_name, emp_id, is_active in proj_rows:
+        if department_filter is not None and emp_id not in all_emp_by_id:
+            continue
+
         if not is_active:
             status = "Closed"
         elif emp_id is None:
@@ -285,6 +317,25 @@ def _compute_analytics(emp_rows: list[tuple], proj_rows: list[tuple], overload_t
     }
 
 
+def _fetch_rows(get_connection: Callable) -> tuple[list[tuple], list[tuple]]:
+    conn = get_connection()
+    conn.read_only = True
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT id, name, department, salary, is_active FROM employees ORDER BY id"
+            )
+            emp_rows = cursor.fetchall()
+
+            cursor.execute(
+                "SELECT proj_id, proj_name, emp_id, is_active FROM project ORDER BY proj_id"
+            )
+            proj_rows = cursor.fetchall()
+        return emp_rows, proj_rows
+    finally:
+        conn.close()
+
+
 def build_router(get_current_user: Callable, get_connection: Callable) -> APIRouter:
     router = APIRouter(prefix="/analytics", tags=["analytics"])
 
@@ -293,21 +344,16 @@ def build_router(get_current_user: Callable, get_connection: Callable) -> APIRou
         overload_threshold: int = Query(3, ge=2, le=20),
         _current_user: dict = Depends(get_current_user),
     ):
-        conn = get_connection()
-        try:
-            with conn.cursor() as cursor:
-                cursor.execute(
-                    "SELECT id, name, department, salary, is_active FROM employees ORDER BY id"
-                )
-                emp_rows = cursor.fetchall()
-
-                cursor.execute(
-                    "SELECT proj_id, proj_name, emp_id, is_active FROM project ORDER BY proj_id"
-                )
-                proj_rows = cursor.fetchall()
-        finally:
-            conn.close()
-
+        emp_rows, proj_rows = _fetch_rows(get_connection)
         return _compute_analytics(emp_rows, proj_rows, overload_threshold)
+
+    @router.get("/department/{name}")
+    def analytics_department(
+        name: str,
+        overload_threshold: int = Query(3, ge=2, le=20),
+        _current_user: dict = Depends(get_current_user),
+    ):
+        emp_rows, proj_rows = _fetch_rows(get_connection)
+        return _compute_analytics(emp_rows, proj_rows, overload_threshold, department_filter=name)
 
     return router

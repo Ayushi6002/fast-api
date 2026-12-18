@@ -1,9 +1,15 @@
-"""Tests for /analytics/summary endpoint."""
+"""Tests for analytics.py and /analytics/* endpoints."""
+from decimal import Decimal
+import pytest
+from fastapi import HTTPException
+
+from analytics import _compute_analytics
 from conftest import sql
 
 
 def test_analytics_requires_auth(client):
     assert client.get("/analytics/summary").status_code == 401
+    assert client.get("/analytics/department/IT").status_code == 401
 
 
 def test_analytics_empty_db(client, headers):
@@ -21,7 +27,6 @@ def test_analytics_empty_db(client, headers):
 
 
 def test_analytics_cleaning_and_kpis(client, headers):
-    # Insert raw rows directly to test cleaning rules
     sql(
         """
         INSERT INTO employees (name, department, salary, is_active) VALUES
@@ -36,7 +41,6 @@ def test_analytics_cleaning_and_kpis(client, headers):
         ('Alice', 'IT', 60000, FALSE)
         """
     )
-    # Assign 3 open projects to Bob (id=2), 1 closed to Alice (id=1), 1 unassigned, 1 missing emp
     sql(
         """
         INSERT INTO project (proj_name, emp_id, is_active) VALUES
@@ -58,7 +62,7 @@ def test_analytics_cleaning_and_kpis(client, headers):
     assert kpis["records_used"] == 5
     assert kpis["active"] == 4
     assert kpis["deactivated"] == 1
-    assert kpis["utilization_pct"] == 25.0  # only Bob (1/4) has open projects
+    assert kpis["utilization_pct"] == 25.0
     assert kpis["bench_count"] == 3
 
     assert len(data["workload"]["overloaded"]) == 1
@@ -70,6 +74,49 @@ def test_analytics_cleaning_and_kpis(client, headers):
     assert len(data["projects"]["needs_attention"]) == 2
 
 
+def test_analytics_department_endpoint(client, headers):
+    sql("INSERT INTO employees (name, department, salary, is_active) VALUES ('Alice', 'Engineering', 90000, TRUE)")
+    r_ok = client.get("/analytics/department/engineering", headers=headers)
+    assert r_ok.status_code == 200
+    assert r_ok.json()["kpis"]["active"] == 1
+
+    r_404 = client.get("/analytics/department/NonExistent", headers=headers)
+    assert r_404.status_code == 404
+
+
 def test_analytics_overload_threshold_validation(client, headers):
     assert client.get("/analytics/summary?overload_threshold=1", headers=headers).status_code == 422
+    assert client.get("/analytics/summary?overload_threshold=2", headers=headers).status_code == 200
+    assert client.get("/analytics/summary?overload_threshold=20", headers=headers).status_code == 200
     assert client.get("/analytics/summary?overload_threshold=21", headers=headers).status_code == 422
+
+
+def test_compute_analytics_hand_computed_rules():
+    emp_rows = [
+        (1, "Alice", "it", Decimal("50000"), False),
+        (2, "Alice", "IT", Decimal("50000"), True),   # duplicate: active wins over id=1
+        (3, "Bob", "IT", 52000, True),
+        (4, "Carol", "IT", 54000, True),
+        (5, "Dave", "IT", 200000, True),              # IQR outlier
+        (6, "  ", "test", None, True),                # breaks 3 rules, excluded once
+    ]
+    proj_rows = [
+        (10, "Alpha", 2, True),
+        (11, "Beta", 2, True),
+    ]
+    res = _compute_analytics(emp_rows, proj_rows, overload_threshold=2)
+    assert res["kpis"]["records_total"] == 6
+    assert res["kpis"]["records_used"] == 4
+    assert res["data_quality"]["excluded_count"] == 2
+    issues = {i["rule"]: i["count"] for i in res["data_quality"]["issues"]}
+    assert issues["Blank name or department"] == 1
+    assert issues["Placeholder text"] == 1
+    assert issues["Invalid or non-positive salary"] == 1
+    assert issues["Duplicate record"] == 1
+    assert res["departments"][0]["department"] == "IT"
+    assert [o["name"] for o in res["salary_outliers"]["rows"]] == ["Dave"]
+    assert [w["name"] for w in res["workload"]["overloaded"]] == ["Alice"]
+
+    with pytest.raises(HTTPException) as exc:
+        _compute_analytics(emp_rows, proj_rows, 3, department_filter="Unknown")
+    assert exc.value.status_code == 404
