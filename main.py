@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException, Depends, Request, Query
 from models import Employee, EmployeeUpdate, Project, UserRegister
 from database import get_connection
+from analytics import build_router
 
 from auth import (
     hash_password,
@@ -886,3 +887,6 @@ def delete_employee(
     finally:
         cursor.close()
         conn.close()
+
+
+app.include_router(build_router(get_current_user, lambda: get_connection()))

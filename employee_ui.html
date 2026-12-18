@@ -138,12 +138,118 @@
         }
 
         .topbar {
-            max-width: 800px;
+            max-width: 1040px;
             margin: 16px auto;
             display: flex;
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
+        }
+
+        .nav-tabs {
+            max-width: 1040px;
+            margin: 0 auto 16px auto;
+            display: flex;
+            gap: 8px;
+            border-bottom: 1px solid #d7dee6;
+            padding-bottom: 10px;
+        }
+
+        .nav-tab {
+            background: #eef3f8;
+            color: #1f3347;
+            border: 1px solid #d0dae5;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .nav-tab.active {
+            background: #1f5f8b;
+            color: #fff;
+            border-color: #1f5f8b;
+        }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+            margin: 14px 0;
+        }
+
+        .kpi-card {
+            background: #f8fafc;
+            border: 1px solid #e1e8f0;
+            border-radius: 6px;
+            padding: 12px;
+        }
+
+        .kpi-label {
+            font-size: 12px;
+            color: #5b6b7c;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+
+        .kpi-value {
+            font-size: 20px;
+            font-weight: 700;
+            color: #13293d;
+            margin-top: 4px;
+        }
+
+        .chart-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 16px;
+            margin: 16px 0;
+        }
+
+        .chart-card {
+            background: #fff;
+            border: 1px solid #e1e8f0;
+            border-radius: 6px;
+            padding: 12px;
+        }
+
+        .chart-card h3 {
+            margin: 0 0 10px 0;
+            font-size: 14px;
+            color: #1f3347;
+        }
+
+        .insights-list {
+            margin: 8px 0 0 18px;
+            padding: 0;
+            color: #243b53;
+        }
+
+        .insights-list li {
+            margin-bottom: 6px;
+        }
+
+        .toast-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .toast {
+            background: #13293d;
+            color: #fff;
+            padding: 10px 14px;
+            border-radius: 4px;
+            font-size: 13px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .toast.err {
+            background: #b02a37;
         }
 
         @media print {
@@ -156,6 +262,8 @@
             h1,
             .subtitle,
             .topbar,
+            .nav-tabs,
+            .toast-container,
             #register_section,
             #login_section,
             .box:not(.report-box),
@@ -261,6 +369,34 @@
 
         </div>
 
+        <div class="nav-tabs" role="tablist">
+            <button type="button" class="nav-tab active" data-tab="analytics" onclick="switchTab('analytics')">Analytics</button>
+            <button type="button" class="nav-tab" data-tab="directory" onclick="switchTab('directory')">Directory &amp; Projects</button>
+            <button type="button" class="nav-tab" data-tab="reports" onclick="switchTab('reports')">Reports</button>
+        </div>
+
+        <!-- ANALYTICS DASHBOARD -->
+
+        <div id="tab_analytics">
+            <div class="box">
+                <div class="row" style="align-items: flex-end;">
+                    <div>
+                        <h2 style="margin-bottom: 4px;">Workforce &amp; Project Analytics</h2>
+                        <div id="analytics_meta" class="hint">Live read-only analytics from database</div>
+                    </div>
+                    <div style="max-width: 180px;">
+                        <label for="overload_threshold">Overload Threshold</label>
+                        <input type="number" id="overload_threshold" value="3" min="2" max="20">
+                    </div>
+                    <div style="max-width: 140px;">
+                        <button type="button" id="refresh_analytics_btn" onclick="loadAnalyticsDashboard()">Refresh</button>
+                    </div>
+                </div>
+                <div id="analytics_content">Loading analytics...</div>
+            </div>
+        </div>
+
+        <div id="tab_directory" class="hidden">
 
         <!-- ADD EMPLOYEE -->
 
@@ -397,6 +533,10 @@
         </div>
 
 
+        </div>
+
+        <div id="tab_reports" class="hidden">
+
         <!-- PROJECT REPORT -->
 
         <div class="box">
@@ -440,7 +580,11 @@
 
         </div>
 
+        </div>
+
     </div>
+
+    <div id="toast_container" class="toast-container"></div>
 
 
     <script>
@@ -584,6 +728,9 @@
 
             document.getElementById("welcome_user").textContent =
                 "Welcome, " + user.username + "!";
+
+            switchTab("analytics");
+            loadAnalyticsDashboard();
 
         }
 
@@ -1318,6 +1465,174 @@
                 container.innerHTML = '<div class="msg err">' + escapeHTML(error.message) + "</div>";
             } finally {
                 setReportButtonsDisabled(false);
+            }
+        }
+
+
+        // =========================================
+        // NAVIGATION, TOASTS & ANALYTICS DASHBOARD
+        // =========================================
+
+        function showToast(text, isError = false) {
+            const container = document.getElementById("toast_container");
+            const toast = document.createElement("div");
+            toast.className = isError ? "toast err" : "toast";
+            toast.textContent = text;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3500);
+        }
+
+        function switchTab(tabName) {
+            ["analytics", "directory", "reports"].forEach(name => {
+                const panel = document.getElementById("tab_" + name);
+                if (panel) {
+                    panel.classList.toggle("hidden", name !== tabName);
+                }
+            });
+            document.querySelectorAll(".nav-tab").forEach(btn => {
+                btn.classList.toggle("active", btn.dataset.tab === tabName);
+            });
+        }
+
+        function formatCurrency(value) {
+            if (value === null || value === undefined) {
+                return "-";
+            }
+            return Number(value).toLocaleString();
+        }
+
+        function renderBarChartSvg(items, labelKey, valueKey, color) {
+            if (!items || items.length === 0) {
+                return '<div class="hint">No data available.</div>';
+            }
+            const maxVal = Math.max(...items.map(i => Number(i[valueKey]) || 0), 1);
+            const rowHeight = 28;
+            const width = 360;
+            const labelWidth = 120;
+            const barMaxWidth = 180;
+            const height = items.length * rowHeight + 10;
+
+            let svg = '<svg viewBox="0 0 ' + width + " " + height + '" width="100%" role="img">';
+            items.forEach((item, idx) => {
+                const y = idx * rowHeight + 6;
+                const val = Number(item[valueKey]) || 0;
+                const barW = Math.max(2, Math.round((val / maxVal) * barMaxWidth));
+                const label = String(item[labelKey] || "").slice(0, 16);
+                svg += '<text x="0" y="' + (y + 14) + '" font-size="11" fill="#243b53">' + escapeHTML(label) + "</text>";
+                svg += '<rect x="' + labelWidth + '" y="' + (y + 2) + '" width="' + barW + '" height="16" rx="3" fill="' + color + '" />';
+                svg += '<text x="' + (labelWidth + barW + 6) + '" y="' + (y + 14) + '" font-size="11" fill="#13293d">' + escapeHTML(formatCurrency(val)) + "</text>";
+            });
+            svg += "</svg>";
+            return svg;
+        }
+
+        async function loadAnalyticsDashboard() {
+            const container = document.getElementById("analytics_content");
+            const meta = document.getElementById("analytics_meta");
+            const btn = document.getElementById("refresh_analytics_btn");
+            const thresholdInput = document.getElementById("overload_threshold");
+
+            let threshold = parseInt(thresholdInput.value, 10);
+            if (isNaN(threshold) || threshold < 2 || threshold > 20) {
+                threshold = 3;
+                thresholdInput.value = "3";
+                showToast("Overload threshold must be between 2 and 20; reset to 3.", true);
+            }
+
+            btn.disabled = true;
+            container.textContent = "Loading analytics...";
+
+            try {
+                const response = await apiRequest(BASE_URL + "/analytics/summary?overload_threshold=" + encodeURIComponent(threshold));
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(extractApiError(data, "Unable to load analytics."));
+                }
+
+                const k = data.kpis || {};
+                const generatedText = data.generated_at ? new Date(data.generated_at).toLocaleString() : "-";
+                meta.textContent = "Last updated: " + generatedText + " | Records used: " + (k.records_used ?? 0) + " / " + (k.records_total ?? 0);
+
+                let html = '<div class="kpi-grid">';
+                const kpis = [
+                    ["Active Employees", k.active],
+                    ["Avg Salary", formatCurrency(k.avg_salary_active)],
+                    ["Median Salary", formatCurrency(k.median_salary_active)],
+                    ["Total Payroll", formatCurrency(k.total_salary_cost_active)],
+                    ["Utilization", k.utilization_pct !== null && k.utilization_pct !== undefined ? k.utilization_pct + "%" : "-"],
+                    ["Bench Count", k.bench_count],
+                    ["Data Quality", k.data_quality_score_pct !== null && k.data_quality_score_pct !== undefined ? k.data_quality_score_pct + "%" : "-"]
+                ];
+                kpis.forEach(([label, val]) => {
+                    html += '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(label) + '</div><div class="kpi-value">' + escapeHTML(val) + "</div></div>";
+                });
+                html += "</div>";
+
+                if (data.insights && data.insights.length > 0) {
+                    html += "<h3>Executive Insights</h3><ul class=\"insights-list\">";
+                    data.insights.forEach(line => {
+                        html += "<li>" + escapeHTML(line) + "</li>";
+                    });
+                    html += "</ul>";
+                }
+
+                const projStatusItems = Object.entries((data.projects && data.projects.by_status) || {}).map(([status, count]) => ({
+                    status: status,
+                    count: count
+                }));
+                const binItems = ((data.salary_distribution && data.salary_distribution.bins) || []).map(b => ({
+                    range: formatCurrency(b.from) + "-" + formatCurrency(b.to),
+                    count: b.count
+                }));
+
+                html += '<div class="chart-grid">';
+                html += '<div class="chart-card"><h3>Headcount by Department</h3>' + renderBarChartSvg(data.departments || [], "department", "headcount", "#1f5f8b") + "</div>";
+                html += '<div class="chart-card"><h3>Salary Distribution</h3>' + renderBarChartSvg(binItems, "range", "count", "#2b8a3e") + "</div>";
+                html += '<div class="chart-card"><h3>Project Status</h3>' + renderBarChartSvg(projStatusItems, "status", "count", "#5c7cfa") + "</div>";
+                html += "</div>";
+
+                html += "<h3>Department Breakdown</h3>";
+                const deptRows = (data.departments || []).map(d => [
+                    d.department,
+                    d.headcount,
+                    formatCurrency(d.avg_salary),
+                    formatCurrency(d.median_salary),
+                    d.vs_company_avg_pct !== null && d.vs_company_avg_pct !== undefined ? d.vs_company_avg_pct + "%" : "-",
+                    d.open_projects
+                ]);
+                html += deptRows.length
+                    ? buildTable(["Department", "Headcount", "Avg Salary", "Median Salary", "vs Avg %", "Open Projects"], deptRows)
+                    : '<div class="hint">No active departments.</div>';
+
+                const outliers = (data.salary_outliers && data.salary_outliers.rows) || [];
+                html += "<h3>Salary Outliers (1.5 x IQR)</h3>";
+                html += outliers.length
+                    ? buildTable(["ID", "Name", "Department", "Salary"], outliers.map(o => [o.id, o.name, o.department, formatCurrency(o.salary)]))
+                    : '<div class="hint">No salary outliers detected.</div>';
+
+                const attention = (data.projects && data.projects.needs_attention) || [];
+                html += "<h3>Projects Needing Attention</h3>";
+                html += attention.length
+                    ? buildTable(["Project ID", "Project Name", "Emp ID", "Status"], attention.map(p => [p.proj_id, p.proj_name, p.emp_id, p.assignment_status]))
+                    : '<div class="hint">All open projects are assigned to active employees.</div>';
+
+                const overloaded = (data.workload && data.workload.overloaded) || [];
+                html += "<h3>Overloaded Employees (" + escapeHTML(threshold) + "+ Open Projects)</h3>";
+                html += overloaded.length
+                    ? buildTable(["Emp ID", "Name", "Department", "Open Projects"], overloaded.map(w => [w.emp_id, w.name, w.department, w.project_count]))
+                    : '<div class="hint">No overloaded employees at this threshold.</div>';
+
+                const dqIssues = (data.data_quality && data.data_quality.issues) || [];
+                html += "<h3>Data Quality Issues</h3>";
+                html += dqIssues.length
+                    ? buildTable(["Rule", "Excluded Count"], dqIssues.map(i => [i.rule, i.count]))
+                    : '<div class="hint">No data quality issues found.</div>';
+
+                container.innerHTML = html;
+            } catch (error) {
+                container.innerHTML = '<div class="msg err">' + escapeHTML(error.message) + "</div>";
+            } finally {
+                btn.disabled = false;
             }
         }
 
