@@ -145,6 +145,38 @@
             align-items: center;
             flex-wrap: wrap;
         }
+
+        @media print {
+            body {
+                background: #fff;
+                margin: 0;
+                padding: 0;
+            }
+
+            h1,
+            .subtitle,
+            .topbar,
+            #register_section,
+            #login_section,
+            .box:not(.report-box),
+            .report-box .row,
+            .report-box label,
+            .report-box input,
+            .report-box button,
+            .report-box .report-form-hint {
+                display: none !important;
+            }
+
+            .report-box {
+                border: none;
+                background: #fff;
+                max-width: 100%;
+                width: 100%;
+                margin: 0;
+                padding: 0;
+                box-shadow: none;
+            }
+        }
     </style>
 </head>
 
@@ -377,6 +409,34 @@
             <button onclick="loadReport()">Show Report</button>
 
             <div id="report_table"></div>
+
+        </div>
+
+
+        <!-- EMPLOYEE PROJECT REPORT -->
+
+        <div class="box report-box">
+
+            <h2>8. Employee Project Report</h2>
+
+            <div class="row">
+                <div>
+                    <label for="rep_emp_id">Employee ID</label>
+                    <input type="number" id="rep_emp_id" placeholder="e.g. 3" onkeydown="if (event.key === 'Enter') loadEmployeeReport()">
+                </div>
+                <div>
+                    <label for="rep_emp_name">Employee Name</label>
+                    <input type="text" id="rep_emp_name" placeholder="e.g. Ravi" onkeydown="if (event.key === 'Enter') loadEmployeeReport()">
+                </div>
+            </div>
+
+            <div class="hint report-form-hint">Search by employee ID, name, or both.</div>
+
+            <button type="button" id="rep_gen_btn" onclick="loadEmployeeReport()">Generate Report</button>
+            <button type="button" id="rep_overall_btn" class="secondary" onclick="loadOverallReport()">Company Overall Report</button>
+            <button type="button" id="rep_print_btn" class="secondary" onclick="window.print()">Print</button>
+
+            <div id="emp_report"></div>
 
         </div>
 
@@ -1133,6 +1193,132 @@
 
             }
 
+        }
+
+
+        // =========================================
+        // 8. EMPLOYEE PROJECT REPORT
+        // =========================================
+
+        function setReportButtonsDisabled(disabled) {
+            document.getElementById("rep_gen_btn").disabled = disabled;
+            document.getElementById("rep_overall_btn").disabled = disabled;
+            document.getElementById("rep_print_btn").disabled = disabled;
+        }
+
+        function extractApiError(result, fallback) {
+            if (!result || !result.detail) {
+                return fallback;
+            }
+            if (Array.isArray(result.detail)) {
+                return result.detail.map(item => item.msg || String(item)).join("; ");
+            }
+            return String(result.detail);
+        }
+
+        function renderEmployeeCard(emp) {
+            const statusText = emp.employee_active ? "Active" : "Inactive";
+            const summary = emp.summary || {};
+
+            let html = '<div class="box">';
+            html += "<h3>" + escapeHTML(emp.emp_name) + ' <span class="hint">(ID ' + escapeHTML(emp.emp_id) + " | " + escapeHTML(emp.department) + " | " + escapeHTML(statusText) + ")</span></h3>";
+            html += "<p>Total: " + escapeHTML(summary.total_projects) + " | Active: " + escapeHTML(summary.active_projects) + " | Inactive: " + escapeHTML(summary.inactive_projects) + "</p>";
+
+            if (!emp.projects || emp.projects.length === 0) {
+                html += "<p>No projects assigned.</p>";
+            } else {
+                const rows = emp.projects.map(p => [
+                    p.project_id,
+                    p.project_name,
+                    p.project_status ? "Active" : "Inactive"
+                ]);
+                html += buildTable(["Project ID", "Project Name", "Status"], rows);
+            }
+
+            html += "</div>";
+            return html;
+        }
+
+        async function loadEmployeeReport() {
+            const empId = document.getElementById("rep_emp_id").value.trim();
+            const empName = document.getElementById("rep_emp_name").value.trim();
+            const container = document.getElementById("emp_report");
+
+            if (!empId && !empName) {
+                container.innerHTML = '<div class="msg err">Enter an employee ID or name.</div>';
+                return;
+            }
+
+            const params = new URLSearchParams();
+            if (empId) {
+                params.append("emp_id", empId);
+            }
+            if (empName) {
+                params.append("name", empName);
+            }
+
+            container.textContent = "Loading...";
+            setReportButtonsDisabled(true);
+
+            try {
+                const response = await apiRequest(BASE_URL + "/reports/employee-projects?" + params.toString());
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(extractApiError(result, "Unable to load employee report."));
+                }
+
+                const generatedText = result.generated_at ? new Date(result.generated_at).toLocaleString() : "-";
+                let html = '<div class="hint">Generated: ' + escapeHTML(generatedText) + " | Employees found: " + escapeHTML(result.total_employees) + "</div>";
+                html += (result.employees || []).map(renderEmployeeCard).join("");
+                container.innerHTML = html;
+            } catch (error) {
+                container.innerHTML = '<div class="msg err">' + escapeHTML(error.message) + "</div>";
+            } finally {
+                setReportButtonsDisabled(false);
+            }
+        }
+
+        async function loadOverallReport() {
+            const container = document.getElementById("emp_report");
+
+            container.textContent = "Loading...";
+            setReportButtonsDisabled(true);
+
+            try {
+                const response = await apiRequest(BASE_URL + "/reports/overall");
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(extractApiError(result, "Unable to load overall report."));
+                }
+
+                const cs = result.company_summary || {};
+                const generatedText = result.generated_at ? new Date(result.generated_at).toLocaleString() : "-";
+                let html = '<div class="hint">Generated: ' + escapeHTML(generatedText) + "</div>";
+                html += "<p>Employees: " + escapeHTML(cs.total_employees) +
+                    " | With projects: " + escapeHTML(cs.employees_with_projects) +
+                    " | Without projects: " + escapeHTML(cs.employees_without_projects) +
+                    " | Assigned projects: " + escapeHTML(cs.total_assigned_projects) +
+                    " | Unassigned projects: " + escapeHTML(cs.unassigned_projects) + "</p>";
+
+                const rows = (result.employees || []).map(emp => [
+                    emp.emp_id,
+                    emp.emp_name,
+                    emp.department,
+                    emp.employee_active ? "Active" : "Inactive",
+                    emp.total_projects,
+                    emp.active_projects,
+                    emp.inactive_projects
+                ]);
+
+                html += buildTable(["ID", "Name", "Department", "Status", "Total", "Active", "Inactive"], rows);
+                container.innerHTML = html;
+            } catch (error) {
+                container.innerHTML = '<div class="msg err">' + escapeHTML(error.message) + "</div>";
+            } finally {
+                setReportButtonsDisabled(false);
+            }
         }
 
 
