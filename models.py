@@ -51,3 +51,44 @@ class UserRegister(BaseModel):
     @classmethod
     def lowercase_email(cls, value: str) -> str:
         return value.lower()
+
+
+class ProjectReportItem(BaseModel):
+    project_id: int
+    project_name: str
+    employee_id: int | None = None
+    employee_name: str | None = None
+    department: str | None = None
+    project_active: bool
+
+
+class ProjectReportResponse(BaseModel):
+    total: int
+    projects: list[ProjectReportItem]
+
+
+class EmployeeProjectItem(BaseModel):
+    project_id: int
+    project_name: str
+    project_status: bool
+
+
+class EmployeeProjectSummary(BaseModel):
+    total_projects: int
+    active_projects: int
+    inactive_projects: int
+
+
+class EmployeeProjectsCard(BaseModel):
+    emp_id: int
+    emp_name: str
+    department: str
+    employee_active: bool
+    summary: EmployeeProjectSummary
+    projects: list[EmployeeProjectItem]
+
+
+class EmployeeProjectsReportResponse(BaseModel):
+    generated_at: str
+    total_employees: int
+    employees: list[EmployeeProjectsCard]

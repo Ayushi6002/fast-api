@@ -10,7 +10,14 @@ from fastapi.security import (
 )
 from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException, Depends, Request, Query
-from models import Employee, EmployeeUpdate, Project, UserRegister
+from models import (
+    Employee,
+    EmployeeProjectsReportResponse,
+    EmployeeUpdate,
+    Project,
+    ProjectReportResponse,
+    UserRegister,
+)
 from database import get_connection
 from analytics import build_router
 
@@ -628,7 +635,7 @@ def create_project(
 # PROTECTED API
 # ==================================================
 
-@app.get("/projects/reports")
+@app.get("/projects/reports", response_model=ProjectReportResponse)
 def get_project_report(
     proj_name: str | None = None,
     current_user: dict = Depends(get_current_user)
@@ -693,7 +700,7 @@ def escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-@app.get("/reports/employee-projects")
+@app.get("/reports/employee-projects", response_model=EmployeeProjectsReportResponse)
 def employee_project_report(
     emp_id: int | None = Query(default=None, gt=0, le=2_147_483_647),
     name: str | None = None,
