@@ -1,0 +1,3 @@
+emp_id,employee,department,employee_status,proj_id,proj_name,assignment_status
+113,Kartik,AI/ML,Deactivated,1,NetSentinel,On hold - needs reassignment
+113,Kartik,AI/ML,Deactivated,2,UrbanCrime,On hold - needs reassignment

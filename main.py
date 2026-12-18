@@ -679,3 +679,56 @@ def get_project_report(
     finally:
         cursor.close()
         conn.close()
+    
+# ==================================================
+# DELETE EMPLOYEE (PERMANENT) - PROTECTED
+# ==================================================
+
+@app.delete("/employees/{id}")
+def delete_employee(
+    id: int,
+    current_user: dict = Depends(get_current_user)
+):
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    try:
+        # Keep their projects, but remove the assignment
+        cursor.execute(
+            "UPDATE project SET emp_id = NULL WHERE emp_id = %s",
+            (id,)
+        )
+
+        cursor.execute(
+            "DELETE FROM employees WHERE id = %s RETURNING id",
+            (id,)
+        )
+
+        if cursor.fetchone() is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Employee not found"
+            )
+
+        conn.commit()
+
+        return {
+            "message": "Employee deleted successfully",
+            "employee_id": id
+        }
+
+    except HTTPException:
+        conn.rollback()
+        raise
+
+    except psycopg.Error:
+        conn.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Database error"
+        )
+
+    finally:
+        cursor.close()
+        conn.close()

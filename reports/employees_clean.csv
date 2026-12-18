@@ -1,0 +1,12 @@
+id,name,department,salary,is_active,status
+101,Rahul,AI/ML,50000,False,Deactivated
+102,Ayushi,AI/ML,100000,True,Active
+103,Priya,Cybersecurity,55000,True,Active
+104,Amit,Data Science,65000,True,Active
+105,Neha,Cybersecurity,70000,True,Active
+106,Sneha,AI/ML,80000,True,Active
+108,Kavya,AI/ML,75000,True,Active
+109,Kartik,AI/ML,75000,True,Active
+115,UV,UX,90000,False,Deactivated
+118,Rahul,IT,75000,True,Active
+125,Ramesh,IT,78000,True,Active
