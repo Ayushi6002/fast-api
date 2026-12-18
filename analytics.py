@@ -51,10 +51,32 @@ def _compute_analytics(
     for lower_dept, counts in dept_spellings.items():
         canonical_dept[lower_dept] = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
 
+    company_avg_salary: float | None = None
     if department_filter is not None:
         target_lower = department_filter.strip().lower()
         if target_lower not in canonical_dept:
             raise HTTPException(status_code=404, detail="Department not found")
+        # Compute company average from all cleaned active employees before scoping
+        all_valid: list[dict] = []
+        for emp_id, name, department, salary, is_active in emp_rows:
+            rn = (name or "").strip()
+            rd = (department or "").strip()
+            nd = canonical_dept.get(rd.lower(), rd) if rd else ""
+            if rn and nd and rn.lower() not in PLACEHOLDER_WORDS and nd.lower() not in PLACEHOLDER_WORDS and _is_valid_salary(salary):
+                all_valid.append({"id": emp_id, "name": rn, "department": nd, "salary": int(salary), "is_active": bool(is_active)})
+        all_dedup: defaultdict[tuple[str, str, int], list[dict]] = defaultdict(list)
+        for r in all_valid:
+            all_dedup[(r["name"].lower(), r["department"].lower(), r["salary"])].append(r)
+        all_active_sals = [
+            sorted(g, key=lambda x: (not x["is_active"], x["id"]))[0]["salary"]
+            for g in all_dedup.values()
+        ]
+        all_active_sals = [
+            sorted(g, key=lambda x: (not x["is_active"], x["id"]))[0]["salary"]
+            for g in all_dedup.values()
+            if sorted(g, key=lambda x: (not x["is_active"], x["id"]))[0]["is_active"]
+        ]
+        company_avg_salary = statistics.mean(all_active_sals) if all_active_sals else None
         emp_rows = [
             r for r in emp_rows
             if (r[2] or "").strip().lower() == target_lower
@@ -194,7 +216,8 @@ def _compute_analytics(
         emps = dept_groups[dept_name]
         sals = [e["salary"] for e in emps]
         dept_avg = statistics.mean(sals)
-        vs_avg = ((dept_avg - avg_salary_active) / avg_salary_active) * 100 if avg_salary_active else None
+        ref_avg = company_avg_salary if department_filter is not None else avg_salary_active
+        vs_avg = ((dept_avg - ref_avg) / ref_avg) * 100 if ref_avg else None
         open_projs = sum(open_projects_by_emp.get(e["id"], 0) for e in emps)
         departments.append({
             "department": dept_name,
@@ -319,8 +342,8 @@ def _compute_analytics(
 
 def _fetch_rows(get_connection: Callable) -> tuple[list[tuple], list[tuple]]:
     conn = get_connection()
-    conn.read_only = True
     try:
+        conn.read_only = True
         with conn.cursor() as cursor:
             cursor.execute(
                 "SELECT id, name, department, salary, is_active FROM employees ORDER BY id"
@@ -347,7 +370,7 @@ def build_router(get_current_user: Callable, get_connection: Callable) -> APIRou
         emp_rows, proj_rows = _fetch_rows(get_connection)
         return _compute_analytics(emp_rows, proj_rows, overload_threshold)
 
-    @router.get("/department/{name}")
+    @router.get("/department/{name:path}")
     def analytics_department(
         name: str,
         overload_threshold: int = Query(3, ge=2, le=20),

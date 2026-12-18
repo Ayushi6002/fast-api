@@ -120,3 +120,32 @@ def test_compute_analytics_hand_computed_rules():
     with pytest.raises(HTTPException) as exc:
         _compute_analytics(emp_rows, proj_rows, 3, department_filter="Unknown")
     assert exc.value.status_code == 404
+
+
+def test_department_slash_and_vs_company_avg():
+    # Company: AI/ML (4 emps: 100k, 100k, 100k, 100k -> avg 100,000)
+    #          HR    (2 emps: 40k, 40k -> avg 40,000)
+    # Full company avg = (4*100000 + 2*40000) / 6 = 480000 / 6 = 80,000
+    # vs_company_avg_pct for AI/ML = (100000 - 80000) / 80000 * 100 = 25.0%
+    emp_rows = [
+        (1, "A", "AI/ML", 100000, True),
+        (2, "B", "AI/ML", 100000, True),
+        (3, "C", "AI/ML", 100000, True),
+        (4, "D", "AI/ML", 100000, True),
+        (5, "E", "HR", 40000, True),
+        (6, "F", "HR", 40000, True),
+    ]
+    res = _compute_analytics(emp_rows, [], 3, department_filter="AI/ML")
+    assert res["departments"][0]["department"] == "AI/ML"
+    assert res["departments"][0]["vs_company_avg_pct"] == 25.0
+
+
+def test_department_slash_route(client, headers):
+    sql("INSERT INTO employees (name, department, salary, is_active) VALUES ('A', 'AI/ML', 100000, TRUE)")
+    r_ok = client.get("/analytics/department/AI%2FML", headers=headers)
+    assert r_ok.status_code == 200
+    assert r_ok.json()["departments"][0]["department"] == "AI/ML"
+
+    r_404 = client.get("/analytics/department/Nope", headers=headers)
+    assert r_404.status_code == 404
+    assert r_404.json()["detail"] == "Department not found"
