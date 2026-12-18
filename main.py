@@ -8,7 +8,8 @@ from fastapi.security import (
     OAuth2PasswordRequestForm,
     OAuth2PasswordBearer
 )
-
+from datetime import datetime, timezone
+from fastapi import FastAPI, HTTPException, Depends, Request, Query
 from models import Employee, EmployeeUpdate, Project, UserRegister
 from database import get_connection
 
@@ -427,7 +428,7 @@ def get_employees(
 
     try:
         cursor.execute(
-            "SELECT * FROM employees"
+            "SELECT id, name, department, salary, is_active FROM employees ORDER BY id"
         )
 
         employees = cursor.fetchall()
@@ -631,55 +632,208 @@ def get_project_report(
     proj_name: str | None = None,
     current_user: dict = Depends(get_current_user)
 ):
-
     if proj_name and "\x00" in proj_name:
         raise HTTPException(status_code=422, detail="Invalid project name")
+
+    query = """
+        SELECT
+            p.proj_id,
+            p.proj_name,
+            p.emp_id,
+            e.name        AS emp_name,
+            e.department,
+            p.is_active   AS project_status
+        FROM project p
+        LEFT JOIN employees e ON p.emp_id = e.id
+    """
+    params = ()
+
+    if proj_name:
+        safe_name = (
+            proj_name.replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        )
+        query += " WHERE p.proj_name ILIKE %s"
+        params = (f"%{safe_name}%",)
+
+    query += " ORDER BY p.proj_id"
+
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(query, params)
+        rows = cursor.fetchall()
+
+        projects = [
+            {
+                "project_id": r[0],
+                "project_name": r[1],
+                "employee_id": r[2],
+                "employee_name": r[3],      # None if no employee assigned
+                "department": r[4],
+                "project_active": r[5],
+            }
+            for r in rows
+        ]
+
+        return {"total": len(projects), "projects": projects}
+    finally:
+        cursor.close()
+        conn.close()
+
+# ==================================================
+# 10. EMPLOYEE PROJECT REPORT (by employee id and/or name)
+# PROTECTED API
+# ==================================================
+
+def escape_like(value: str) -> str:
+    # Treat %, _ and \ as ordinary characters in ILIKE
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+@app.get("/reports/employee-projects")
+def employee_project_report(
+    emp_id: int | None = Query(default=None, gt=0, le=2_147_483_647),
+    name: str | None = None,
+    current_user: dict = Depends(get_current_user)
+):
+    name = name.strip() if name else None
+
+    if emp_id is None and not name:
+        raise HTTPException(
+            status_code=400,
+            detail="Provide emp_id or name"
+        )
+
+    if name and "\x00" in name:
+        raise HTTPException(status_code=422, detail="Invalid name")
+
+    conditions, params = [], []
+
+    if emp_id is not None:
+        conditions.append("e.id = %s")
+        params.append(emp_id)
+
+    if name:
+        conditions.append("e.name ILIKE %s")
+        params.append(f"%{escape_like(name)}%")
+
+    # conditions only contains the fixed strings above, values go in params
+    query = f"""
+        SELECT
+            e.id, e.name, e.department, e.is_active,
+            p.proj_id, p.proj_name, p.is_active
+        FROM employees e
+        LEFT JOIN project p ON p.emp_id = e.id
+        WHERE {" AND ".join(conditions)}
+        ORDER BY e.id, p.proj_id
+    """
 
     conn = get_connection()
     cursor = conn.cursor()
 
     try:
-        query = """
-            SELECT
-                p.proj_id,
-                p.proj_name,
-                p.emp_id,
-                e.name AS emp_name,
-                e.department,
-                p.is_active AS project_status
-            FROM project p
-            LEFT JOIN employees e
-            ON p.emp_id = e.id
-        """
+        cursor.execute(query, params)
+        rows = cursor.fetchall()
+    finally:
+        cursor.close()
+        conn.close()
 
-        if proj_name:
-            query += " WHERE p.proj_name ILIKE %s"
+    if not rows:
+        raise HTTPException(status_code=404, detail="Employee not found")
 
-            # Treat %, _ and \ as ordinary characters
-            safe_name = (
-                proj_name.replace("\\", "\\\\")
-                .replace("%", "\\%")
-                .replace("_", "\\_")
-            )
+    employees = {}
 
-            cursor.execute(
-                query,
-                (f"%{safe_name}%",)
-            )
+    for r in rows:
+        emp = employees.setdefault(r[0], {
+            "emp_id": r[0],
+            "emp_name": r[1],
+            "department": r[2],
+            "employee_active": r[3],
+            "projects": []
+        })
 
-        else:
-            cursor.execute(query)
+        if r[4] is not None:  # employee may have no project
+            emp["projects"].append({
+                "project_id": r[4],
+                "project_name": r[5],
+                "project_status": r[6]
+            })
 
-        projects = cursor.fetchall()
+    for emp in employees.values():
+        total = len(emp["projects"])
+        active = sum(1 for p in emp["projects"] if p["project_status"])
 
-        return {
-            "projects": projects
+        emp["summary"] = {
+            "total_projects": total,
+            "active_projects": active,
+            "inactive_projects": total - active
         }
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "total_employees": len(employees),
+        "employees": list(employees.values())
+    }
+
+
+# ==================================================
+# 11. COMPANY OVERALL REPORT (all employees + totals)
+# PROTECTED API
+# ==================================================
+
+@app.get("/reports/overall")
+def overall_report(
+    current_user: dict = Depends(get_current_user)
+):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT
+                e.id, e.name, e.department, e.is_active,
+                COUNT(p.proj_id) AS total_projects,
+                COUNT(p.proj_id) FILTER (WHERE p.is_active) AS active_projects
+            FROM employees e
+            LEFT JOIN project p ON p.emp_id = e.id
+            GROUP BY e.id
+            ORDER BY e.id
+        """)
+        rows = cursor.fetchall()
+
+        cursor.execute("SELECT COUNT(*) FROM project WHERE emp_id IS NULL")
+        unassigned = cursor.fetchone()[0]
 
     finally:
         cursor.close()
         conn.close()
-    
+
+    employees = [
+        {
+            "emp_id": r[0],
+            "emp_name": r[1],
+            "department": r[2],
+            "employee_active": r[3],
+            "total_projects": r[4],
+            "active_projects": r[5],
+            "inactive_projects": r[4] - r[5]
+        }
+        for r in rows
+    ]
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "company_summary": {
+            "total_employees": len(employees),
+            "employees_with_projects": sum(1 for e in employees if e["total_projects"] > 0),
+            "employees_without_projects": sum(1 for e in employees if e["total_projects"] == 0),
+            "total_assigned_projects": sum(e["total_projects"] for e in employees),
+            "unassigned_projects": unassigned
+        },
+        "employees": employees
+    }
 # ==================================================
 # DELETE EMPLOYEE (PERMANENT) - PROTECTED
 # ==================================================
