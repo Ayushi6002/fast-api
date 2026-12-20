@@ -47,31 +47,13 @@ def _ensure_ledger(cur):
     )
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Run SQL migrations.")
-    parser.add_argument("--dbname", required=True, help="Target database name.")
-    parser.add_argument("--confirm-db", default=None, help="Required for non-test DBs.")
-    parser.add_argument("--direction", choices=["up", "down"], default="up")
-    parser.add_argument("--target", default=None, help="Target version for down (e.g. 001).")
-    args = parser.parse_args()
-
-    allowed = args.dbname == "practice_migration_check" or args.dbname.endswith("_test")
-    if not allowed and args.confirm_db != args.dbname:
-        print(f"REFUSED: '{args.dbname}' requires --confirm-db {args.dbname}", file=sys.stderr)
-        sys.exit(1)
-
-    host = os.getenv("DB_HOST", "localhost")
-    port = os.getenv("DB_PORT", "5432")
-    print(f"Target: {host}:{port}/{args.dbname} (direction={args.direction})")
+def run_migrations(conn, direction: str = "up", target: str | None = None):
     files = sorted(MIGRATIONS_DIR.glob("*.sql"))
-
-    conn = _connect(args.dbname)
+    with conn.cursor() as cur:
+        cur.execute("SELECT pg_advisory_lock(%s)", (ADVISORY_LOCK_ID,))
+    conn.commit()
     try:
-        with conn.cursor() as cur:
-            cur.execute("SELECT pg_advisory_lock(%s)", (ADVISORY_LOCK_ID,))
-        conn.commit()
-
-        if args.direction == "up":
+        if direction == "up":
             with conn.transaction():
                 with conn.cursor() as cur:
                     cur.execute("SET LOCAL lock_timeout = '5s'")
@@ -111,9 +93,8 @@ def main():
                             (version, fpath.name, checksum),
                         )
                         print(f"  [apply] {fpath.name}")
-
         else:
-            target = args.target or "001"
+            target = target or "001"
             fpath = next((f for f in files if f.name.startswith(target + "_")), None)
             if not fpath:
                 raise RuntimeError(f"Migration {target} not found")
@@ -128,8 +109,7 @@ def main():
                     row = cur.fetchone()
                     if not row or row[0] != target:
                         latest = row[0] if row else "none"
-                        print(f"REFUSED: can only roll back latest applied version (latest={latest}, requested={target})", file=sys.stderr)
-                        sys.exit(1)
+                        raise RuntimeError(f"REFUSED: can only roll back latest applied version (latest={latest}, requested={target})")
                     cur.execute("SET search_path TO public")
                     cur.execute(down_sql)
                     cur.execute("DELETE FROM public.schema_migrations WHERE version = %s", (target,))
@@ -140,6 +120,32 @@ def main():
         with conn.cursor() as cur:
             cur.execute("SELECT pg_advisory_unlock(%s)", (ADVISORY_LOCK_ID,))
         conn.commit()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run SQL migrations.")
+    parser.add_argument("--dbname", required=True, help="Target database name.")
+    parser.add_argument("--confirm-db", default=None, help="Required for non-test DBs.")
+    parser.add_argument("--direction", choices=["up", "down"], default="up")
+    parser.add_argument("--target", default=None, help="Target version for down (e.g. 001).")
+    args = parser.parse_args()
+
+    allowed = args.dbname == "practice_migration_check" or args.dbname.endswith("_test")
+    if not allowed and args.confirm_db != args.dbname:
+        print(f"REFUSED: '{args.dbname}' requires --confirm-db {args.dbname}", file=sys.stderr)
+        sys.exit(1)
+
+    host = os.getenv("DB_HOST", "localhost")
+    port = os.getenv("DB_PORT", "5432")
+    print(f"Target: {host}:{port}/{args.dbname} (direction={args.direction})")
+
+    conn = _connect(args.dbname)
+    try:
+        run_migrations(conn, direction=args.direction, target=args.target)
+    except RuntimeError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    finally:
         conn.close()
 
 
