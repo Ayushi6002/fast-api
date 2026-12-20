@@ -328,6 +328,12 @@
             margin-top: 4px;
         }
 
+        .kpi-sub {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
         .chart-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
@@ -998,17 +1004,21 @@
                     sel.value = cur;
                 }
                 const k = data.kpis || {};
+                const pct = (num, den) => (num != null && den > 0 ? ((num / den) * 100).toFixed(1) + "%" : "-");
+                const allocated = (k.active != null && k.bench_count != null) ? (k.active - k.bench_count) : null;
                 let html = '<div class="kpi-grid">';
                 [
-                    ["Active", k.active],
-                    ["Avg Salary", k.avg_salary_active != null ? salaryFormatter.format(k.avg_salary_active) : "-"],
-                    ["Median Salary", k.median_salary_active != null ? salaryFormatter.format(k.median_salary_active) : "-"],
-                    ["Total Payroll", k.total_salary_cost_active != null ? salaryFormatter.format(k.total_salary_cost_active) : "-"],
-                    ["Utilization", k.utilization_pct != null ? k.utilization_pct + "%" : "-"],
-                    ["Bench", k.bench_count],
-                    ["Data Quality", k.data_quality_score_pct != null ? k.data_quality_score_pct + "%" : "-"]
-                ].forEach(([lbl, val]) => {
-                    html += '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(lbl) + '</div><div class="kpi-value">' + escapeHTML(val) + "</div></div>";
+                    ["Active Employees", (k.active ?? "-") + " / " + (k.records_used ?? "-"), pct(k.active, k.records_used) + " of valid employees"],
+                    ["Deactivated Employees", (k.deactivated ?? "-") + " / " + (k.records_used ?? "-"), pct(k.deactivated, k.records_used) + " of valid employees"],
+                    ["Utilization", (allocated ?? "-") + " / " + (k.active ?? "-"), (k.utilization_pct != null ? k.utilization_pct + "%" : "-") + " of active employees"],
+                    ["Bench Employees", (k.bench_count ?? "-") + " / " + (k.active ?? "-"), pct(k.bench_count, k.active) + " of active employees"],
+                    ["Data Quality", (k.records_used ?? "-") + " / " + (k.records_total ?? "-"), (k.data_quality_score_pct != null ? k.data_quality_score_pct + "%" : "-") + " valid records"],
+                    ["Avg Salary", k.avg_salary_active != null ? salaryFormatter.format(k.avg_salary_active) : "-", ""],
+                    ["Median Salary", k.median_salary_active != null ? salaryFormatter.format(k.median_salary_active) : "-", ""],
+                    ["Total Payroll", k.total_salary_cost_active != null ? salaryFormatter.format(k.total_salary_cost_active) : "-", ""]
+                ].forEach(([lbl, val, sub]) => {
+                    html += '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(lbl) + '</div><div class="kpi-value">' + escapeHTML(val) + "</div>" +
+                        (sub ? '<div class="kpi-sub">' + escapeHTML(sub) + "</div>" : "") + "</div>";
                 });
                 html += "</div>";
 
