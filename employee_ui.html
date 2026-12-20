@@ -537,6 +537,7 @@
             <button type="button" class="nav-item" data-route="analytics" onclick="navigate('analytics')">Analytics</button>
             <button type="button" class="nav-item" data-route="employees" onclick="navigate('employees')">Employees</button>
             <button type="button" class="nav-item" data-route="projects" onclick="navigate('projects')">Projects</button>
+            <button type="button" class="nav-item" data-route="portfolio" onclick="navigate('portfolio')">Portfolio</button>
             <button type="button" class="nav-item" data-route="reports" onclick="navigate('reports')">Reports</button>
             <button type="button" class="nav-item" data-route="data-quality" onclick="navigate('data-quality')">Data Quality</button>
         </aside>
@@ -642,6 +643,40 @@
                         </div>
                         <div id="projects_body"></div>
                     </div>
+                </section>
+
+                <!-- PORTFOLIO VIEW -->
+                <section id="view_portfolio" class="view hidden">
+                    <div class="card">
+                        <div style="margin-bottom: 14px;">
+                            <h1 style="margin: 0 0 4px 0; font-size: 22px;">Project Portfolio &amp; Financials</h1>
+                            <div style="color: var(--text-muted); font-size: 13px;">Approved budgets, manually recorded actual expenses, and cost-tracking status</div>
+                        </div>
+                        <div id="portfolio_overview"></div>
+                        <div class="toolbar no-print" style="margin-top: 12px;">
+                            <div>
+                                <label for="pf_search">Search</label>
+                                <input type="text" id="pf_search" autocomplete="off" placeholder="Project or manager..." oninput="renderPortfolioTable()">
+                            </div>
+                            <div>
+                                <label for="pf_status_filter">Status</label>
+                                <select id="pf_status_filter" onchange="renderPortfolioTable()">
+                                    <option value="">All</option>
+                                    <option value="Active">Active</option>
+                                    <option value="Not Started">Not Started</option>
+                                    <option value="On Hold">On Hold</option>
+                                    <option value="Completed">Completed</option>
+                                    <option value="Cancelled">Cancelled</option>
+                                    <option value="Not planned">Not planned</option>
+                                </select>
+                            </div>
+                            <div style="flex: 0 0 auto;">
+                                <button type="button" class="secondary" onclick="loadPortfolio()">Refresh</button>
+                            </div>
+                        </div>
+                        <div id="portfolio_table"></div>
+                    </div>
+                    <div id="portfolio_detail_card" class="card hidden"></div>
                 </section>
 
                 <!-- REPORTS VIEW -->
@@ -903,11 +938,12 @@
         }
 
         // ===== ROUTING =====
-        const ROUTES = ["analytics", "employees", "projects", "reports", "data-quality"];
+        const ROUTES = ["analytics", "employees", "projects", "portfolio", "reports", "data-quality"];
         const ROUTE_TITLES = {
             "analytics": "Analytics",
             "employees": "Employees",
             "projects": "Projects",
+            "portfolio": "Project Portfolio",
             "reports": "Reports",
             "data-quality": "Data Quality"
         };
@@ -936,6 +972,7 @@
             if (route === "analytics") loadAnalytics();
             if (route === "employees") loadEmployees();
             if (route === "projects") loadProjects();
+            if (route === "portfolio") loadPortfolio();
             if (route === "data-quality") loadDataQuality();
         }
 
@@ -1339,6 +1376,362 @@
                 closeModal();
                 showToast("Project created.");
                 loadProjects();
+            } catch (err) {
+                showToast(err.message, "err");
+            }
+        }
+
+        // ===== PORTFOLIO & EXPENSE MANAGEMENT (Phase 3) =====
+        const EXPENSE_CATEGORIES = [
+            "Cloud & Infrastructure",
+            "Software & Licenses",
+            "Hardware",
+            "External Services",
+            "Travel & Operations",
+            "Other"
+        ];
+        let portfolioCache = [];
+        let activePortfolioProjId = null;
+        let showDeletedExpenses = false;
+
+        function fmtMoney(val) {
+            if (val === null || val === undefined || val === "") return null;
+            return salaryFormatter.format(Number(val));
+        }
+
+        async function loadPortfolio() {
+            const ovEl = document.getElementById("portfolio_overview");
+            const tblEl = document.getElementById("portfolio_table");
+            ovEl.innerHTML = skeletonHtml(2);
+            tblEl.innerHTML = skeletonHtml(4);
+            try {
+                const res = await apiRequest(BASE_URL + "/portfolio/summary");
+                const data = await res.json();
+                if (!res.ok) throw new Error(extractApiError(data, "Failed to load portfolio."));
+                const ov = data.overview || {};
+                portfolioCache = data.projects || [];
+                ovEl.innerHTML = '<div class="kpi-grid">' + [
+                    ["Total Projects", ov.total_projects],
+                    ["Planned / Not Planned", ov.planned_projects + " / " + ov.not_planned_projects],
+                    ["Approved Budget", fmtMoney(ov.total_approved_budget) || "₹0"],
+                    ["Actual Expenditure", fmtMoney(ov.total_actual_expenditure) || "₹0"],
+                    ["Over Budget", ov.over_budget_count],
+                    ["Tracking Not Started", ov.cost_tracking_not_started_count],
+                    ["Confirmed ₹0 Spend", ov.confirmed_zero_spend_count],
+                    ["With Recorded Spend", ov.recorded_spend_count]
+                ].map(([lbl, val]) => '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(lbl) + '</div><div class="kpi-value">' + escapeHTML(val) + "</div></div>").join("") + "</div>";
+                renderPortfolioTable();
+            } catch (err) {
+                ovEl.innerHTML = "";
+                tblEl.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + ' <button type="button" onclick="loadPortfolio()">Retry</button></div>';
+            }
+        }
+
+        function renderPortfolioTable() {
+            const tblEl = document.getElementById("portfolio_table");
+            const q = document.getElementById("pf_search").value.trim().toLowerCase();
+            const st = document.getElementById("pf_status_filter").value;
+            const rows = portfolioCache.filter(p => {
+                if (st && p.status !== st) return false;
+                if (q && !String(p.proj_name || "").toLowerCase().includes(q) && !String(p.manager_name || "").toLowerCase().includes(q)) return false;
+                return true;
+            });
+            if (!rows.length) {
+                tblEl.innerHTML = '<div class="empty-state">No projects match the current filters.</div>';
+                return;
+            }
+            let html = '<div class="table-wrap"><table><thead><tr><th>Project</th><th>Manager</th><th>Status</th><th>Priority</th><th>Approved Budget</th><th>Actual Spend</th><th>Utilization</th><th>Deadline</th><th>Actions</th></tr></thead><tbody>';
+            rows.forEach(p => {
+                const bacStr = p.bac !== null ? fmtMoney(p.bac) : "Not configured";
+                const acStr = p.status === "Not planned" ? "Not planned" : (p.actual_cost !== null ? fmtMoney(p.actual_cost) : "Not reported");
+                const utilStr = p.budget_utilization_pct !== null ? p.budget_utilization_pct + "%" + (p.is_over_budget ? ' <span class="badge badge-err">Over Budget</span>' : "") : "-";
+                const badgeCls = p.status === "Active" ? "badge-ok" : (p.status === "Not planned" ? "badge-warn" : "badge-err");
+                html += "<tr><td>" + escapeHTML(p.proj_name) + "</td><td>" + escapeHTML(p.manager_name) + '</td><td><span class="badge ' + badgeCls + '">' + escapeHTML(p.status) + "</span></td><td>" + escapeHTML(p.priority) + "</td><td>" + escapeHTML(bacStr) + "</td><td>" + escapeHTML(acStr) + "</td><td>" + utilStr + "</td><td>" + escapeHTML(p.current_end_date) + '</td><td><button type="button" class="secondary" onclick="openPortfolioDetail(' + Number(p.proj_id) + ')">' + (p.status === "Not planned" ? "View" : "Budget & Expenses") + "</button></td></tr>";
+            });
+            html += "</tbody></table></div>";
+            tblEl.innerHTML = html;
+        }
+
+        async function openPortfolioDetail(projId) {
+            activePortfolioProjId = projId;
+            const card = document.getElementById("portfolio_detail_card");
+            card.classList.remove("hidden");
+            card.innerHTML = skeletonHtml(4);
+            try {
+                const planRes = await apiRequest(BASE_URL + "/portfolio/plans/" + projId);
+                const planData = await planRes.json();
+                if (!planRes.ok) throw new Error(extractApiError(planData, "Failed to load project plan."));
+                if (!planData.plan) {
+                    card.innerHTML = "<h2>" + escapeHTML(planData.proj_name) + '</h2><p class="empty-state">No portfolio plan configured (Not planned). Create a plan before recording expenses.</p>';
+                    return;
+                }
+                const expRes = await apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/expenses?include_deleted=" + (showDeletedExpenses ? "true" : "false"));
+                const expData = await expRes.json();
+                if (!expRes.ok) throw new Error(extractApiError(expData, "Failed to load expenses."));
+
+                const [msRes, evmRes] = await Promise.all([
+                    apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/milestones"),
+                    apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/evm")
+                ]);
+                const msData = await msRes.json();
+                if (!msRes.ok) throw new Error(extractApiError(msData, "Failed to load milestones."));
+                const evmData = await evmRes.json();
+                if (!evmRes.ok) throw new Error(extractApiError(evmData, "Failed to load EVM metrics."));
+
+                const costMsg = !expData.cost_tracking_started
+                    ? 'Actual expenditure has not been reported. <button type="button" class="secondary" onclick="confirmNoSpend(' + Number(projId) + ')">Confirm: no spend yet</button>'
+                    : (expData.actual_cost === "0.00" ? "Cost tracking started — ₹0.00 recorded." : "Recorded actual expenditure: " + escapeHTML(fmtMoney(expData.actual_cost)));
+
+                let html = '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;"><h2>' + escapeHTML(planData.proj_name) + ' — Budget &amp; Expenses</h2><div><button type="button" onclick="openExpenseModal(' + Number(projId) + ', null)">+ Add Expense</button> <button type="button" class="secondary" onclick="showDeletedExpenses=!showDeletedExpenses;openPortfolioDetail(' + Number(projId) + ')">' + (showDeletedExpenses ? "Hide Deleted History" : "View Expense History") + "</button></div></div>";
+                html += '<p style="font-size:12px;color:var(--text-muted);">Manual management-recorded expenses (not accounting-approved transactions).</p>';
+                html += '<div class="kpi-grid">' + [
+                    ["Approved Budget", expData.bac !== null ? fmtMoney(expData.bac) : "Not configured"],
+                    ["Actual Expenditure", expData.actual_cost !== null ? fmtMoney(expData.actual_cost) : "Not reported"],
+                    ["Remaining Budget", expData.remaining_budget !== null ? fmtMoney(expData.remaining_budget) : "-"],
+                    ["Budget Utilization", expData.budget_utilization_pct !== null ? expData.budget_utilization_pct + "%" : "-"]
+                ].map(([l, v]) => '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value">' + escapeHTML(v) + "</div></div>").join("") + "</div>";
+                if (expData.is_over_budget) html += '<div class="error-state" style="margin-bottom:10px;">Over budget by ' + escapeHTML(fmtMoney(expData.over_budget_amount)) + "</div>";
+                html += "<p>" + costMsg + "</p>";
+
+                const expenses = expData.expenses || [];
+                if (!expenses.length) {
+                    html += '<div class="empty-state">No expenses recorded.</div>';
+                } else {
+                    html += '<div class="table-wrap"><table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Vendor</th><th>Amount</th><th>Recorded by</th><th>Actions</th></tr></thead><tbody>';
+                    expenses.forEach(e => {
+                        const isDel = e.deleted_at !== null;
+                        html += "<tr" + (isDel ? ' style="opacity:0.55;"' : "") + "><td>" + escapeHTML(e.expense_date) + "</td><td>" + escapeHTML(e.category) + "</td><td>" + escapeHTML(e.description) + (isDel ? ' <span class="badge badge-err">Deleted</span>' : "") + "</td><td>" + escapeHTML(e.vendor) + "</td><td>" + escapeHTML(fmtMoney(e.amount)) + "</td><td>" + escapeHTML(e.created_by_username) + "</td><td>" +
+                            (isDel ? "-" : '<button type="button" class="secondary" onclick="openExpenseModal(' + Number(projId) + "," + Number(e.expense_id) + ')">Edit</button> <button type="button" class="danger" onclick="confirmDeleteExpense(' + Number(projId) + "," + Number(e.expense_id) + ')">Delete</button>') +
+                            "</td></tr>";
+                    });
+                    html += "</tbody></table></div>";
+                }
+
+                // ===== Progress Overview (Phase 4) =====
+                const prog = evmData.progress || {};
+                html += '<hr style="border:none;border-top:1px solid var(--border);margin:20px 0;">';
+                html += '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;"><h2>Milestones &amp; Progress</h2><button type="button" onclick="openMilestoneModal(' + Number(projId) + ', null)">+ Add Milestone</button></div>';
+                if (!prog.milestone_count) {
+                    html += '<div class="empty-state" style="margin-bottom:12px;">Progress not configured — add milestones to track planned vs actual progress.</div>';
+                } else {
+                    const ppVal = prog.planned_progress_pct !== null ? Number(prog.planned_progress_pct) : null;
+                    const apVal = prog.actual_progress_pct !== null ? Number(prog.actual_progress_pct) : null;
+                    const varVal = prog.progress_variance_pct !== null ? Number(prog.progress_variance_pct) : null;
+                    const varBadge = varVal === null ? "-" : ((varVal >= 0 ? "+" : "") + varVal.toFixed(2) + "%");
+                    html += '<div class="kpi-grid">' + [
+                        ["Planned Progress", ppVal !== null ? ppVal.toFixed(2) + "%" : "Not configured"],
+                        ["Actual Progress", apVal !== null ? apVal.toFixed(2) + "%" : "Not configured"],
+                        ["Progress Variance", varBadge],
+                        ["Completed", prog.completed_milestone_count + " / " + prog.milestone_count],
+                        ["Overdue", prog.overdue_milestone_count],
+                        ["Blocked", prog.blocked_milestone_count]
+                    ].map(([l, v]) => '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value">' + escapeHTML(v) + "</div></div>").join("") + "</div>";
+                    html += '<div style="margin-bottom:12px;">' +
+                        '<div style="font-size:12px;color:var(--text-muted);margin-bottom:2px;">Planned: ' + escapeHTML(ppVal !== null ? ppVal.toFixed(2) + "%" : "-") + '</div>' +
+                        '<div style="background:var(--border);border-radius:4px;height:10px;overflow:hidden;margin-bottom:8px;"><div style="background:var(--primary);height:100%;width:' + Math.max(0, Math.min(100, ppVal || 0)) + '%;"></div></div>' +
+                        '<div style="font-size:12px;color:var(--text-muted);margin-bottom:2px;">Actual: ' + escapeHTML(apVal !== null ? apVal.toFixed(2) + "%" : "-") + '</div>' +
+                        '<div style="background:var(--border);border-radius:4px;height:10px;overflow:hidden;"><div style="background:var(--success);height:100%;width:' + Math.max(0, Math.min(100, apVal || 0)) + '%;"></div></div>' +
+                        "</div>";
+                }
+
+                const milestones = msData.milestones || [];
+                if (milestones.length) {
+                    html += '<div class="table-wrap"><table><thead><tr><th>Title</th><th>Status</th><th>Weight</th><th>Planned Start</th><th>Planned End</th><th>Completion</th><th>Actual Completion</th><th>Actions</th></tr></thead><tbody>';
+                    milestones.forEach(m => {
+                        const sCls = m.status === "Completed" ? "badge-ok" : (m.status === "Blocked" ? "badge-err" : (m.status === "In Progress" ? "badge-warn" : ""));
+                        html += "<tr><td>" + escapeHTML(m.title) + (m.is_overdue ? ' <span class="badge badge-err">Overdue</span>' : "") + "</td><td>" +
+                            '<span class="badge ' + sCls + '">' + escapeHTML(m.status) + "</span></td><td>" +
+                            escapeHTML(m.weight) + "</td><td>" + escapeHTML(m.planned_start) + "</td><td>" +
+                            escapeHTML(m.planned_end) + "</td><td>" + escapeHTML(m.completion_pct) + "%</td><td>" +
+                            escapeHTML(m.actual_completion_date) + '</td><td style="white-space:nowrap;">' +
+                            '<button type="button" class="secondary" onclick="openMilestoneModal(' + Number(projId) + "," + Number(m.milestone_id) + ')">Edit</button> ' +
+                            '<button type="button" class="danger" onclick="confirmDeleteMilestone(' + Number(projId) + "," + Number(m.milestone_id) + ')">Delete</button>' +
+                            "</td></tr>";
+                    });
+                    html += "</tbody></table></div>";
+                }
+
+                // ===== Earned Value Management (Phase 4) =====
+                const evm = evmData.evm || {};
+                const reasons = evmData.unavailable_reasons || {};
+                const fmtVarColor = v => v === null ? "" : (Number(v) < 0 ? "color:var(--danger);" : "color:var(--success);");
+                const fmtIdxColor = v => v === null ? "" : (Number(v) < 0.9 ? "color:var(--danger);" : (Number(v) >= 1 ? "color:var(--success);" : "color:var(--warning);"));
+                html += '<hr style="border:none;border-top:1px solid var(--border);margin:20px 0;">';
+                html += '<h2>Earned Value Management (as of ' + escapeHTML(evmData.as_of) + ")</h2>";
+                html += '<div class="kpi-grid">' + [
+                    ["BAC", evm.bac !== null ? fmtMoney(evm.bac) : "Not configured", "Approved project budget (Budget at Completion)", ""],
+                    ["PV", evm.pv !== null ? fmtMoney(evm.pv) : "Unavailable", "Planned Value = BAC × Planned Progress", ""],
+                    ["EV", evm.ev !== null ? fmtMoney(evm.ev) : "Unavailable", "Earned Value = BAC × Actual Progress", ""],
+                    ["AC", evm.ac !== null ? fmtMoney(evm.ac) : "Not reported", "Actual Cost = Sum of non-deleted expenses", ""],
+                    ["CV", evm.cv !== null ? fmtMoney(evm.cv) : "Unavailable", "Cost Variance = EV - AC (positive = under budget)", fmtVarColor(evm.cv)],
+                    ["SV", evm.sv !== null ? fmtMoney(evm.sv) : "Unavailable", "Schedule Variance = EV - PV (positive = ahead)", fmtVarColor(evm.sv)],
+                    ["CPI", evm.cpi !== null ? evm.cpi : "Unavailable", "Cost Performance Index = EV / AC (>= 1.0 favorable)", fmtIdxColor(evm.cpi)],
+                    ["SPI", evm.spi !== null ? evm.spi : "Unavailable", "Schedule Performance Index = EV / PV (>= 1.0 favorable)", fmtIdxColor(evm.spi)],
+                    ["EAC", evm.eac !== null ? fmtMoney(evm.eac) : "Unavailable", "Estimate at Completion = BAC / CPI", ""],
+                    ["VAC", evm.vac !== null ? fmtMoney(evm.vac) : "Unavailable", "Variance at Completion = BAC - EAC", fmtVarColor(evm.vac)],
+                    ["EAC (Optimistic)", evm.eac_optimistic !== null ? fmtMoney(evm.eac_optimistic) : "Unavailable", "Optimistic EAC = AC + (BAC - EV)", ""],
+                    ["Forecast Finish", evm.forecast_status === "Available" ? (evm.forecast_finish_date || evm.forecast_duration_days + "d") : "Too early to forecast", "Calculated only when SPI is available and >= 10% of planned duration has elapsed", ""]
+                ].map(([l, v, tip, style]) => '<div class="kpi-card" title="' + escapeHTML(tip) + '"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value" style="' + style + '">' + escapeHTML(v) + "</div></div>").join("") + "</div>";
+
+                const reasonList = Object.values(reasons);
+                if (reasonList.length) {
+                    html += '<p style="font-size:12px;color:var(--text-muted);"><strong>Unavailable metrics:</strong> ' + escapeHTML(reasonList.join(" ")) + "</p>";
+                }
+
+                card.innerHTML = html;
+                window.__activeExpenses = expenses;
+                window.__activeMilestones = milestones;
+            } catch (err) {
+                card.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + "</div>";
+            }
+        }
+
+        async function confirmNoSpend(projId) {
+            try {
+                const res = await apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/cost-tracking/confirm-no-spend", { method: "POST" });
+                const data = await res.json();
+                if (!res.ok) throw new Error(extractApiError(data, "Failed to confirm."));
+                showToast("Cost tracking started.");
+                loadPortfolio();
+                openPortfolioDetail(projId);
+            } catch (err) {
+                showToast(err.message, "err");
+            }
+        }
+
+        function openExpenseModal(projId, expenseId) {
+            const exp = expenseId ? (window.__activeExpenses || []).find(e => e.expense_id === expenseId) : null;
+            const opts = EXPENSE_CATEGORIES.map(c => '<option value="' + escapeHTML(c) + '"' + (exp && exp.category === c ? " selected" : "") + ">" + escapeHTML(c) + "</option>").join("");
+            openModal(exp ? "Edit Expense #" + exp.expense_id : "Add Expense",
+                '<label for="m_exp_amt">Amount (₹)</label><input type="number" step="0.01" min="0.01" id="m_exp_amt" value="' + escapeHTML(exp ? exp.amount : "") + '">' +
+                '<label for="m_exp_date">Date</label><input type="date" id="m_exp_date" value="' + escapeHTML(exp ? exp.expense_date : new Date().toISOString().slice(0, 10)) + '">' +
+                '<label for="m_exp_cat">Category</label><select id="m_exp_cat">' + opts + "</select>" +
+                '<label for="m_exp_vendor">Vendor</label><input id="m_exp_vendor" value="' + escapeHTML(exp && exp.vendor ? exp.vendor : "") + '">' +
+                '<label for="m_exp_ref">Reference No</label><input id="m_exp_ref" value="' + escapeHTML(exp && exp.reference_no ? exp.reference_no : "") + '">' +
+                '<label for="m_exp_desc">Description</label><input id="m_exp_desc" value="' + escapeHTML(exp ? exp.description : "") + '">' +
+                '<label for="m_exp_notes">Notes</label><input id="m_exp_notes" value="' + escapeHTML(exp && exp.notes ? exp.notes : "") + '">' +
+                '<div class="modal-actions"><button type="button" class="secondary" onclick="closeModal()">Cancel</button>' +
+                '<button type="button" onclick="saveExpense(' + Number(projId) + "," + (exp ? Number(exp.expense_id) : "null") + ')">Save</button></div>');
+        }
+
+        async function saveExpense(projId, expenseId) {
+            const amount = document.getElementById("m_exp_amt").value.trim();
+            const expense_date = document.getElementById("m_exp_date").value;
+            const category = document.getElementById("m_exp_cat").value;
+            const vendor = document.getElementById("m_exp_vendor").value.trim() || null;
+            const reference_no = document.getElementById("m_exp_ref").value.trim() || null;
+            const description = document.getElementById("m_exp_desc").value.trim();
+            const notes = document.getElementById("m_exp_notes").value.trim() || null;
+            if (!amount || Number(amount) <= 0 || !expense_date || !description) {
+                showToast("Positive amount, date, and description are required.", "err");
+                return;
+            }
+            try {
+                const url = BASE_URL + "/portfolio/plans/" + projId + "/expenses" + (expenseId ? "/" + expenseId : "");
+                const res = await apiRequest(url, {
+                    method: expenseId ? "PUT" : "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ amount, expense_date, category, vendor, reference_no, description, notes })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(extractApiError(data, "Failed to save expense."));
+                closeModal();
+                showToast(expenseId ? "Expense updated." : "Expense added.");
+                loadPortfolio();
+                openPortfolioDetail(projId);
+            } catch (err) {
+                showToast(err.message, "err");
+            }
+        }
+
+        function confirmDeleteExpense(projId, expenseId) {
+            openModal("Soft-Delete Expense",
+                "<p>Soft-delete expense #" + escapeHTML(expenseId) + "? It will be excluded from actual cost but kept in expense history.</p>" +
+                '<div class="modal-actions"><button type="button" class="secondary" onclick="closeModal()">Cancel</button>' +
+                '<button type="button" class="danger" onclick="softDeleteExpense(' + Number(projId) + "," + Number(expenseId) + ')">Delete</button></div>');
+        }
+
+        async function softDeleteExpense(projId, expenseId) {
+            try {
+                const res = await apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/expenses/" + expenseId, { method: "DELETE" });
+                const data = await res.json();
+                if (!res.ok) throw new Error(extractApiError(data, "Delete failed."));
+                closeModal();
+                showToast("Expense soft-deleted.");
+                loadPortfolio();
+                openPortfolioDetail(projId);
+            } catch (err) {
+                showToast(err.message, "err");
+            }
+        }
+
+        // ===== MILESTONES (Phase 4) =====
+        const MILESTONE_STATUSES = ["Not Started", "In Progress", "Completed", "Blocked"];
+
+        function openMilestoneModal(projId, milestoneId) {
+            const m = milestoneId ? (window.__activeMilestones || []).find(x => x.milestone_id === milestoneId) : null;
+            const opts = MILESTONE_STATUSES.map(s => '<option value="' + escapeHTML(s) + '"' + (m && m.status === s ? " selected" : "") + ">" + escapeHTML(s) + "</option>").join("");
+            const today = new Date().toISOString().slice(0, 10);
+            openModal(m ? "Edit Milestone #" + m.milestone_id : "Add Milestone",
+                '<label for="m_ms_title">Title</label><input id="m_ms_title" maxlength="120" value="' + escapeHTML(m ? m.title : "") + '">' +
+                '<label for="m_ms_status">Status</label><select id="m_ms_status">' + opts + "</select>" +
+                '<label for="m_ms_weight">Weight</label><input type="number" step="0.01" min="0.01" id="m_ms_weight" value="' + escapeHTML(m ? m.weight : "1") + '">' +
+                '<label for="m_ms_start">Planned Start</label><input type="date" id="m_ms_start" value="' + escapeHTML(m ? m.planned_start : today) + '">' +
+                '<label for="m_ms_end">Planned End</label><input type="date" id="m_ms_end" value="' + escapeHTML(m ? m.planned_end : today) + '">' +
+                '<label for="m_ms_pct">Completion (%)</label><input type="number" step="0.01" min="0" max="100" id="m_ms_pct" value="' + escapeHTML(m ? m.completion_pct : "0") + '">' +
+                '<label for="m_ms_done">Actual Completion Date (required if Completed)</label><input type="date" id="m_ms_done" value="' + escapeHTML(m && m.actual_completion_date ? m.actual_completion_date : "") + '">' +
+                '<div class="modal-actions"><button type="button" class="secondary" onclick="closeModal()">Cancel</button>' +
+                '<button type="button" onclick="saveMilestone(' + Number(projId) + "," + (m ? Number(m.milestone_id) : "null") + ')">Save</button></div>');
+        }
+
+        async function saveMilestone(projId, milestoneId) {
+            const title = document.getElementById("m_ms_title").value.trim();
+            const status = document.getElementById("m_ms_status").value;
+            const weight = document.getElementById("m_ms_weight").value.trim();
+            const planned_start = document.getElementById("m_ms_start").value;
+            const planned_end = document.getElementById("m_ms_end").value;
+            const completion_pct = document.getElementById("m_ms_pct").value.trim();
+            const actual_completion_date = document.getElementById("m_ms_done").value || null;
+            if (!title || !weight || Number(weight) <= 0 || !planned_start || !planned_end) {
+                showToast("Title, positive weight, and planned dates are required.", "err");
+                return;
+            }
+            if (planned_end < planned_start) {
+                showToast("Planned end cannot precede planned start.", "err");
+                return;
+            }
+            try {
+                const url = BASE_URL + "/portfolio/plans/" + projId + "/milestones" + (milestoneId ? "/" + milestoneId : "");
+                const res = await apiRequest(url, {
+                    method: milestoneId ? "PUT" : "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ title, status, weight, planned_start, planned_end, completion_pct, actual_completion_date })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(extractApiError(data, "Failed to save milestone."));
+                closeModal();
+                showToast(milestoneId ? "Milestone updated." : "Milestone added.");
+                openPortfolioDetail(projId);
+            } catch (err) {
+                showToast(err.message, "err");
+            }
+        }
+
+        function confirmDeleteMilestone(projId, milestoneId) {
+            openModal("Delete Milestone",
+                "<p>Permanently delete milestone #" + escapeHTML(milestoneId) + "?</p>" +
+                '<div class="modal-actions"><button type="button" class="secondary" onclick="closeModal()">Cancel</button>' +
+                '<button type="button" class="danger" onclick="deleteMilestone(' + Number(projId) + "," + Number(milestoneId) + ')">Delete</button></div>');
+        }
+
+        async function deleteMilestone(projId, milestoneId) {
+            try {
+                const res = await apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/milestones/" + milestoneId, { method: "DELETE" });
+                const data = await res.json();
+                if (!res.ok) throw new Error(extractApiError(data, "Delete failed."));
+                closeModal();
+                showToast("Milestone deleted.");
+                openPortfolioDetail(projId);
             } catch (err) {
                 showToast(err.message, "err");
             }

@@ -64,11 +64,18 @@ def sql(query, params=None):
         return cur.fetchall() if cur.description else None
 
 
+from scripts.migrate import run_migrations  # noqa: E402
+
+
 @pytest.fixture(scope="session", autouse=True)
 def schema():
-    # Safety guard: this suite drops tables.
+    # Safety guard: this suite drops schemas.
     assert DB["dbname"].endswith("_test"), "Refusing to run on a non-test database"
-    sql(SCHEMA)
+    assert DB["host"] in ("localhost", "127.0.0.1"), "Refusing to run on a non-local database"
+    with connect() as conn:
+        with conn.transaction():
+            conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+        run_migrations(conn, direction="up")
 
 
 @pytest.fixture(autouse=True)
