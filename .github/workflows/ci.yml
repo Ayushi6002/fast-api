@@ -2,19 +2,22 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, phase-1b-guards ]
   pull_request:
     branches: [ main ]
+
+env:
+  CI_DB_PASSWORD: ci-only-throwaway
 
 jobs:
   test:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+          POSTGRES_PASSWORD: ${{ env.CI_DB_PASSWORD }}
           POSTGRES_DB: practice_test
         ports:
           - 5432:5432
@@ -28,12 +31,20 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
       - run: pip install -r requirements.txt
+      - name: Run migrations on practice_test
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USER: postgres
+          DB_PASSWORD: ${{ env.CI_DB_PASSWORD }}
+        run: python -m scripts.migrate --dbname practice_test
       - name: Run pytest
         env:
           TEST_DB_HOST: localhost
           TEST_DB_PORT: 5432
           TEST_DB_NAME: practice_test
           TEST_DB_USER: postgres
-          TEST_DB_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+          TEST_DB_PASSWORD: ${{ env.CI_DB_PASSWORD }}
         run: python -m pytest tests -v --tb=short
