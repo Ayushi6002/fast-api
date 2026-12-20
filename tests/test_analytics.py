@@ -1,5 +1,6 @@
 """Tests for analytics.py and /analytics/* endpoints."""
 from decimal import Decimal
+import psycopg
 import pytest
 from fastapi import HTTPException
 
@@ -29,6 +30,8 @@ def test_analytics_empty_db(client, headers):
 
 
 def test_analytics_cleaning_and_kpis(client, headers):
+    # Non-positive salary is rejected at DB level by salary_minimum_check (salary >= 1000);
+    # see test_compute_analytics_hand_computed_rules for non-positive salary cleaning coverage.
     sql(
         """
         INSERT INTO employees (name, department, salary, is_active) VALUES
@@ -39,7 +42,6 @@ def test_analytics_cleaning_and_kpis(client, headers):
         ('Eve', 'HR', 50000, FALSE),
         ('test', 'IT', 40000, TRUE),
         ('  ', 'IT', 40000, TRUE),
-        ('BadSal', 'IT', 0, TRUE),
         ('Alice', 'IT', 60000, FALSE)
         """
     )
@@ -60,12 +62,13 @@ def test_analytics_cleaning_and_kpis(client, headers):
     data = r.json()
 
     kpis = data["kpis"]
-    assert kpis["records_total"] == 9
+    assert kpis["records_total"] == 8
     assert kpis["records_used"] == 5
     assert kpis["active"] == 4
     assert kpis["deactivated"] == 1
     assert kpis["utilization_pct"] == 25.0
     assert kpis["bench_count"] == 3
+    assert data["data_quality"]["excluded_count"] == 3
 
     assert len(data["workload"]["overloaded"]) == 1
     assert data["workload"]["overloaded"][0]["name"] == "Bob"
@@ -151,3 +154,8 @@ def test_department_slash_route(client, headers):
     r_404 = client.get("/analytics/department/Nope", headers=headers)
     assert r_404.status_code == 404
     assert r_404.json()["detail"] == "Department not found"
+
+
+def test_db_rejects_salary_below_minimum():
+    with pytest.raises(psycopg.errors.CheckViolation):
+        sql("INSERT INTO employees (name, department, salary, is_active) VALUES ('BadSal', 'IT', 0, TRUE)")

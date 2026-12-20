@@ -64,11 +64,39 @@ def sql(query, params=None):
         return cur.fetchall() if cur.description else None
 
 
+from scripts.migrate import run_migrations  # noqa: E402
+
+
+def _assert_safe_test_db(db: dict) -> None:
+    dbname = str(db.get("dbname", ""))
+    host = str(db.get("host", ""))
+    port = db.get("port")
+    if not dbname.endswith("_test"):
+        raise RuntimeError(f"Refusing to run on a non-test database: {dbname!r}")
+    if host not in ("localhost", "127.0.0.1"):
+        raise RuntimeError(f"Refusing to run on a non-local database host: {host!r}")
+    if not isinstance(port, int):
+        raise RuntimeError(f"Database port must be an int, got: {port!r}")
+    dev_name = os.getenv("DB_NAME", "practice")
+    dev_host = os.getenv("DB_HOST")
+    dev_port = os.getenv("DB_PORT")
+    if dbname == dev_name:
+        raise RuntimeError(f"Refusing to run on development database: {dbname!r}")
+    if dev_host and dev_port and (host, str(port), dbname) == (dev_host, str(dev_port), dev_name):
+        raise RuntimeError("Refusing to run on development host:port/dbname pair")
+
+
 @pytest.fixture(scope="session", autouse=True)
 def schema():
-    # Safety guard: this suite drops tables.
-    assert DB["dbname"].endswith("_test"), "Refusing to run on a non-test database"
-    sql(SCHEMA)
+    # Safety guard: this suite drops schemas.
+    _assert_safe_test_db(DB)
+    with connect() as conn:
+        cur_db = conn.execute("SELECT current_database()").fetchone()[0]
+        if cur_db != DB["dbname"] or not cur_db.endswith("_test"):
+            raise RuntimeError(f"Connected to unexpected DB: {cur_db!r}")
+        with conn.transaction():
+            conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+        run_migrations(conn, direction="up")
 
 
 @pytest.fixture(autouse=True)
