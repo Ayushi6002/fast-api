@@ -100,11 +100,36 @@ def test_snapshots_graceful_when_table_missing(client, headers, monkeypatch):
 
 
 def test_cli_refuses_practice_and_practice_demo():
-    for forbidden in ("practice", "practice_demo"):
+    import os
+    from scripts import take_weekly_snapshot as cli
+
+    # Unit checks for fail-closed guard
+    assert cli.validate_target_db("practice", "practice")[0] is False
+    assert cli.validate_target_db("practice", "practice_test")[0] is False
+    assert cli.validate_target_db("practice_demo", "")[0] is False
+    assert cli.validate_target_db("practice_demo", None)[0] is False
+    assert cli.validate_target_db("practice_demo", "practice_test")[0] is False
+    assert cli.validate_target_db("practice_test", "practice_test")[0] is True
+
+    # Subprocess checks (unset / mismatch / practice always refused)
+    base_env = os.environ.copy()
+    base_env.pop("SNAPSHOT_ALLOWED_DB", None)
+
+    for dbname, allowed in [
+        ("practice", "practice"),
+        ("practice_demo", ""),
+        ("practice_demo", "practice_test"),
+    ]:
+        env = base_env.copy()
+        if allowed:
+            env["SNAPSHOT_ALLOWED_DB"] = allowed
+        else:
+            env["SNAPSHOT_ALLOWED_DB"] = ""
         res = subprocess.run(
-            [sys.executable, "scripts/take_weekly_snapshot.py", "--dbname", forbidden],
+            [sys.executable, "scripts/take_weekly_snapshot.py", "--dbname", dbname],
             capture_output=True,
             text=True,
+            env=env,
         )
         assert res.returncode != 0
         assert "REFUSED" in res.stderr

@@ -1,7 +1,8 @@
-"""Capture today's weekly project snapshot into practice_test ONLY.
+"""Capture today's weekly project snapshot into an explicitly allowed database.
 
-Hard-guarded: refuses practice, practice_demo, and any database other than practice_test.
-No --as-of flag and no override flag.
+Fails closed unless SNAPSHOT_ALLOWED_DB is set (e.g., in D:\\fast api\\.env) and matches --dbname.
+Always refuses 'practice' with no override.
+No --as-of flag.
 """
 import argparse
 from datetime import date
@@ -20,27 +21,44 @@ import snapshots  # noqa: E402
 
 load_dotenv(REPO_ROOT / ".env")
 
-ALLOWED_DB = "practice_test"
+BLOCKED_DBS = frozenset({"practice"})
+
+
+def validate_target_db(dbname: str, allowed_db: str | None) -> tuple[bool, str]:
+    """Validate --dbname against SNAPSHOT_ALLOWED_DB. Fails closed."""
+    if dbname in BLOCKED_DBS:
+        return False, f"REFUSED: '{dbname}' is blocked with no override."
+    allowed = (allowed_db or "").strip()
+    if not allowed:
+        return False, "REFUSED: SNAPSHOT_ALLOWED_DB is not set (failing closed)."
+    if dbname != allowed:
+        return False, f"REFUSED: '{dbname}' does not match SNAPSHOT_ALLOWED_DB."
+    return True, "OK"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Capture today's weekly project snapshots (practice_test only)."
+        description="Capture today's weekly project snapshots into the database named by SNAPSHOT_ALLOWED_DB."
     )
-    parser.add_argument("--dbname", required=True, help="Target database (must be practice_test).")
+    parser.add_argument("--dbname", required=True, help="Target database (must match SNAPSHOT_ALLOWED_DB).")
     args = parser.parse_args()
 
-    if args.dbname != ALLOWED_DB:
-        print(
-            f"REFUSED: '{args.dbname}' is not allowed. Only '{ALLOWED_DB}' is permitted (no override).",
-            file=sys.stderr,
-        )
+    allowed_db = os.getenv("SNAPSHOT_ALLOWED_DB", "").strip()
+    ok, msg = validate_target_db(args.dbname, allowed_db)
+    if not ok:
+        print(msg, file=sys.stderr)
         return 1
 
-    host = os.getenv("TEST_DB_HOST", os.getenv("DB_HOST", "127.0.0.1"))
-    port = int(os.getenv("TEST_DB_PORT", os.getenv("DB_PORT", "5432")))
-    user = os.getenv("TEST_DB_USER", os.getenv("DB_USER", "postgres"))
-    password = os.getenv("TEST_DB_PASSWORD") or os.getenv("DB_PASSWORD")
+    if args.dbname.endswith("_test"):
+        host = os.getenv("TEST_DB_HOST", os.getenv("DB_HOST", "127.0.0.1"))
+        port = int(os.getenv("TEST_DB_PORT", os.getenv("DB_PORT", "5432")))
+        user = os.getenv("TEST_DB_USER", os.getenv("DB_USER", "postgres"))
+        password = os.getenv("TEST_DB_PASSWORD") or os.getenv("DB_PASSWORD")
+    else:
+        host = os.getenv("DB_HOST", "127.0.0.1")
+        port = int(os.getenv("DB_PORT", "5432"))
+        user = os.getenv("DB_USER", "postgres")
+        password = os.getenv("DB_PASSWORD")
 
     as_of = date.today()
     read_conn = psycopg.connect(host=host, port=port, dbname=args.dbname, user=user, password=password)
