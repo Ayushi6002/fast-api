@@ -454,6 +454,102 @@
             z-index: 4;
         }
 
+        /* Phase 1 Visual Cards & Forecast Gauges */
+        .project-card-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+            gap: 12px;
+        }
+
+        .project-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            cursor: pointer;
+            text-align: left;
+            color: var(--text);
+            font: inherit;
+            transition: border-color 0.15s ease;
+        }
+
+        .project-card:hover {
+            border-color: var(--primary);
+        }
+
+        [data-theme="dark"] .project-card {
+            background: var(--surface);
+            color: var(--text);
+            border-color: var(--border);
+        }
+
+        [data-theme="dark"] .project-card:hover:not(:disabled) {
+            background: var(--surface);
+            border-color: var(--primary);
+        }
+
+        .health-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+            color: #ffffff;
+            white-space: nowrap;
+        }
+
+        .health-pill.light-text-dark {
+            color: #0f172a;
+        }
+
+        .plain-lead {
+            font-size: 13px;
+            color: var(--text);
+            margin: 0 0 10px 0;
+            font-weight: 500;
+        }
+
+        .gauge-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+
+        .gauge-card {
+            background: var(--surface-alt);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+        }
+
+        .gauge-explain {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        details.evm-details {
+            margin-top: 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 8px 12px;
+            background: var(--surface-alt);
+        }
+
+        details.evm-details summary {
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 13px;
+            color: var(--text);
+        }
+
         .gantt-tooltip {
             position: fixed;
             z-index: 9999;
@@ -1485,6 +1581,150 @@
             "Cancelled": "#94a3b8",
             "Not planned": "#cbd5e1"
         };
+        const WARN_INDEX_THRESHOLD = 0.95;
+        let executiveCache = null;
+        let executiveProjectsCache = [];
+
+        function getSelectedAsOf() {
+            const asOfInput = document.getElementById("exec_as_of");
+            if (asOfInput && asOfInput.value) return asOfInput.value;
+            return todayIsoLocal();
+        }
+
+        function healthLabel(health) {
+            return health === "Not planned" ? "No plan" : (health || "Not enough data");
+        }
+
+        function renderHealthPill(health) {
+            const h = health || "Not enough data";
+            const bg = HEALTH_COLORS[h] || "#64748b";
+            const darkText = (h === "Not planned" || h === "Cancelled") ? " light-text-dark" : "";
+            return '<span class="health-pill' + darkText + '" style="background:' + bg + ';">' + escapeHTML(healthLabel(h)) + "</span>";
+        }
+
+        function describeScheduleSentence(health, spi) {
+            if (health === "Completed") return "This project is marked completed.";
+            if (health === "Cancelled") return "This project is cancelled.";
+            if (health === "On Hold") return "This project is currently on hold.";
+            if (health === "Not planned") return "No plan is set up for this project yet.";
+            if (health === "Delayed") return "This project is behind schedule.";
+            if (spi !== null && spi !== undefined) {
+                return Number(spi) < WARN_INDEX_THRESHOLD
+                    ? "Schedule pace is behind target (SPI below 0.95)."
+                    : "Schedule pace is on or ahead of target (SPI 0.95 or above).";
+            }
+            return "Schedule pace is not available yet.";
+        }
+
+        function describeCostSentence(cpi) {
+            if (cpi === null || cpi === undefined) return "";
+            return Number(cpi) < WARN_INDEX_THRESHOLD
+                ? "Costs are running higher than planned (CPI below 0.95)."
+                : "Costs are within planned efficiency (CPI 0.95 or above).";
+        }
+
+        function renderIndexGaugeSvg(label, rawVal, explanation, missingReason) {
+            if (rawVal === null || rawVal === undefined) {
+                return '<div class="gauge-card">' +
+                    '<div style="font-size:12px;font-weight:700;margin-bottom:6px;">' + escapeHTML(label) + "</div>" +
+                    '<div style="font-size:16px;font-weight:700;color:var(--text-muted);padding:18px 0;">Not reported</div>' +
+                    '<div class="gauge-explain">' + escapeHTML(missingReason || explanation) + "</div></div>";
+            }
+            const val = Number(rawVal);
+            const clamped = Math.max(0, Math.min(1.5, val));
+            const frac = clamped / 1.5;
+            const color = val < WARN_INDEX_THRESHOLD ? "var(--danger)" : (val >= 1 ? "var(--success)" : "var(--warning)");
+            const statusText = val < WARN_INDEX_THRESHOLD ? "Below target" : (val >= 1 ? "On/above target" : "Watch");
+            const r = 48, cx = 64, cy = 62;
+            const arcLen = Math.PI * r;
+            const dash = (frac * arcLen).toFixed(2);
+            return '<div class="gauge-card">' +
+                '<div style="font-size:12px;font-weight:700;">' + escapeHTML(label) + "</div>" +
+                '<svg viewBox="0 0 128 76" width="140" height="82" role="img" aria-label="' + escapeHTML(label + ": " + rawVal) + '">' +
+                '<path d="M 16 62 A 48 48 0 0 1 112 62" fill="none" stroke="var(--border)" stroke-width="12" stroke-linecap="round"/>' +
+                '<path d="M 16 62 A 48 48 0 0 1 112 62" fill="none" stroke="' + color + '" stroke-width="12" stroke-linecap="round" stroke-dasharray="' + dash + " " + arcLen.toFixed(2) + '"/>' +
+                '<text x="64" y="54" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">' + escapeHTML(rawVal) + "</text>" +
+                '<text x="64" y="70" text-anchor="middle" font-size="10" fill="currentColor">' + escapeHTML(statusText) + "</text>" +
+                "</svg>" +
+                '<div class="gauge-explain">' + escapeHTML(explanation) + "</div></div>";
+        }
+
+        function renderExecutiveProjectCards() {
+            const container = document.getElementById("exec_project_cards");
+            if (!container) return;
+            const q = (document.getElementById("exec_proj_search") ? document.getElementById("exec_proj_search").value : "").trim().toLowerCase();
+            const hFilter = document.getElementById("exec_proj_health_filter") ? document.getElementById("exec_proj_health_filter").value : "";
+            const rows = executiveProjectsCache.filter(p => {
+                if (hFilter && p.health !== hFilter) return false;
+                if (q && !String(p.proj_name || "").toLowerCase().includes(q) && !String(p.manager_name || "").toLowerCase().includes(q)) return false;
+                return true;
+            });
+            if (!rows.length) {
+                container.innerHTML = '<div class="empty-state">No projects match the current filters.</div>';
+                return;
+            }
+            let html = '<div class="project-card-grid">';
+            rows.forEach(p => {
+                const isNoPlan = p.plan_status === null;
+                const clickAttr = isNoPlan
+                    ? 'onclick="openNoPlanProjectPage(' + Number(p.proj_id) + ')"'
+                    : 'onclick="loadProjectDetails(' + Number(p.proj_id) + ',\'overview\')"';
+
+                let bodyHtml = "";
+                if (isNoPlan) {
+                    bodyHtml = '<div style="font-size:12px;color:var(--text-muted);">No plan configured yet.</div>';
+                } else {
+                    const ppStr = p.planned_progress_pct !== null ? p.planned_progress_pct + "%" : "Not reported";
+                    const apStr = p.actual_progress_pct !== null ? p.actual_progress_pct + "%" : "Not reported";
+                    const ppW = p.planned_progress_pct !== null ? Math.max(0, Math.min(100, Number(p.planned_progress_pct))) : 0;
+                    const apW = p.actual_progress_pct !== null ? Math.max(0, Math.min(100, Number(p.actual_progress_pct))) : 0;
+                    const utilStr = p.budget_utilization_pct !== null
+                        ? p.budget_utilization_pct + "%" + (p.is_over_budget ? " (Over budget)" : "")
+                        : (p.bac === null ? "Not configured" : "Not reported");
+                    const utilW = p.budget_utilization_pct !== null ? Math.max(0, Math.min(100, Number(p.budget_utilization_pct))) : 0;
+                    const utilColor = p.is_over_budget ? "var(--danger)" : (Number(p.budget_utilization_pct || 0) >= 85 ? "var(--warning)" : "var(--primary)");
+                    const odColor = p.overdue_milestone_count > 0 ? "var(--danger)" : "var(--text-muted)";
+
+                    bodyHtml =
+                        '<div style="font-size:11px;color:var(--text-muted);">Planned vs Actual Progress: ' + escapeHTML(ppStr) + " / " + escapeHTML(apStr) + "</div>" +
+                        '<div class="prog-track" style="height:6px;"><div class="prog-fill" style="background:var(--primary);width:' + ppW + '%;"></div></div>' +
+                        '<div class="prog-track" style="height:6px;"><div class="prog-fill" style="background:var(--success);width:' + apW + '%;"></div></div>' +
+                        '<div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Budget Used: ' + escapeHTML(utilStr) + "</div>" +
+                        '<div class="prog-track" style="height:6px;"><div class="prog-fill" style="background:' + utilColor + ';width:' + utilW + '%;"></div></div>' +
+                        '<div style="font-size:11px;font-weight:600;color:' + odColor + ';">Overdue milestones: ' + escapeHTML(p.overdue_milestone_count) + "</div>";
+                }
+
+                html += '<button type="button" class="project-card" ' + clickAttr + '>' +
+                    '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;width:100%;">' +
+                    '<strong style="font-size:14px;overflow-wrap:anywhere;">' + escapeHTML(p.proj_name) + "</strong>" +
+                    renderHealthPill(p.health) + "</div>" +
+                    '<div style="width:100%;">' + bodyHtml + "</div></button>";
+            });
+            html += "</div>";
+            container.innerHTML = html;
+        }
+
+        function openNoPlanProjectPage(projId) {
+            const p = executiveProjectsCache.find(x => x.proj_id === projId) || portfolioCache.find(x => x.proj_id === projId);
+            const pname = p ? p.proj_name : ("Project #" + projId);
+            activePortfolioProjId = projId;
+            activePlanCache = null;
+            if (document.getElementById("view_portfolio").classList.contains("hidden")) {
+                ROUTES.forEach(r => document.getElementById("view_" + r).classList.toggle("hidden", r !== "portfolio"));
+                document.querySelectorAll(".nav-item").forEach(btn => btn.classList.toggle("active", btn.dataset.route === "portfolio"));
+                document.getElementById("page_title").textContent = "Project Workspace";
+            }
+            document.getElementById("portfolio_list_panel").classList.add("hidden");
+            const card = document.getElementById("portfolio_detail_card");
+            card.classList.remove("hidden");
+            card.innerHTML =
+                '<div class="breadcrumb"><button type="button" class="link-btn" onclick="navigate(\'executive\')">Executive Command Center</button> / ' + escapeHTML(pname) + "</div>" +
+                '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+                '<h1 style="margin:0;font-size:22px;">' + escapeHTML(pname) + " " + renderHealthPill("Not planned") + "</h1>" +
+                '<div><button type="button" class="secondary" onclick="navigate(\'executive\')">← Back to Overview</button> ' +
+                '<button type="button" onclick="openPlanModal(' + Number(projId) + ', false)">+ Create Plan</button></div></div>' +
+                '<div class="empty-state" style="margin-top:16px;">No plan is configured for this project yet. Create a plan to track budget, expenses, milestones, and forecast.</div>';
+        }
 
         function fmtInrDisplay(val) {
             if (val === null || val === undefined || val === "") return "Not configured";
@@ -1582,6 +1822,8 @@
             try {
                 const res = await apiRequest(BASE_URL + "/executive/summary" + qs);
                 const data = await parseApiResponse(res, "Unable to load executive summary.");
+                executiveCache = data;
+                executiveProjectsCache = data.projects || [];
                 loadDbHealthFooter();
 
                 if (viewingEl) {
@@ -1659,8 +1901,11 @@
                     { label: "Approved Budget", value: Number(fin.total_approved_budget || 0) },
                     { label: "Actual Spend", value: Number(fin.total_actual_expenditure || 0) }
                 ];
+                const donutSummary = (counts["Delayed"] > 0 ? counts["Delayed"] + " project(s) are delayed. " : "") +
+                    (counts["At Risk"] > 0 ? counts["At Risk"] + " at risk. " : "") +
+                    counts["On Track"] + " on track out of " + co.total_projects + " projects.";
                 html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px;">';
-                html += '<div class="card"><h3 style="margin-top:0;">Project Health</h3>' + renderHealthDonutSvg(counts, co.total_projects) + "</div>";
+                html += '<div class="card"><h3 style="margin-top:0;">Project Health</h3><p class="plain-lead">' + escapeHTML(donutSummary) + "</p>" + renderHealthDonutSvg(counts, co.total_projects) + "</div>";
                 html += '<div class="card"><h3 style="margin-top:0;">Budget vs Actual Spend</h3>' +
                     renderBarChartSvg(budgetChartItems, "label", "value", "#1f5f8b", "Budget vs Actual Spend") +
                     '<p style="font-size:12px;color:var(--text-muted);margin:8px 0 0 0;">Configured: ' + escapeHTML(fin.configured_budget_project_count) +
@@ -1668,6 +1913,19 @@
                     " | Not reported: " + escapeHTML(fin.cost_tracking_not_started_count) +
                     " | Confirmed ₹0: " + escapeHTML(fin.confirmed_zero_spend_count) + "</p></div>";
                 html += "</div>";
+
+                // Visual Project Cards with Search + Health Filter
+                const healthFilterOpts = Object.keys(HEALTH_COLORS).map(h =>
+                    '<option value="' + escapeHTML(h) + '">' + escapeHTML(healthLabel(h)) + "</option>"
+                ).join("");
+                html += '<div class="card" style="margin-top:14px;">' +
+                    '<div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:12px;">' +
+                    '<h3 style="margin:0;">Projects (' + escapeHTML(executiveProjectsCache.length) + ")</h3>" +
+                    '<div class="toolbar no-print" style="margin:0;">' +
+                    '<div><label for="exec_proj_search">Search</label><input type="text" id="exec_proj_search" placeholder="Project or manager..." oninput="renderExecutiveProjectCards()"></div>' +
+                    '<div><label for="exec_proj_health_filter">Health</label><select id="exec_proj_health_filter" onchange="renderExecutiveProjectCards()"><option value="">All</option>' + healthFilterOpts + "</select></div>" +
+                    "</div></div>" +
+                    '<div id="exec_project_cards"></div></div>';
 
                 // Deadlines due in 7/15/30 days + 6) Workforce panel
                 html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px;">';
@@ -1695,6 +1953,7 @@
                 html += "</div>";
 
                 body.innerHTML = html;
+                renderExecutiveProjectCards();
             } catch (err) {
                 const dbh = await loadDbHealthFooter();
                 let msg = err.message;
@@ -1791,6 +2050,7 @@
                     html += "<h3>Executive Insights</h3><ul>" + data.insights.map(i => "<li>" + escapeHTML(i) + "</li>").join("") + "</ul>";
                 }
                 body.innerHTML = html;
+                renderExecutiveProjectCards();
             } catch (err) {
                 body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + ' <button type="button" onclick="loadAnalytics()">Retry</button></div>';
             }
@@ -1820,6 +2080,7 @@
                     ? buildTable(["Rule", "Count", "Explanation"], issues.map(i => [i.rule, i.count, DQ_EXPLANATIONS[i.rule] || ""]))
                     : '<div class="empty-state">No data quality issues detected.</div>';
                 body.innerHTML = html;
+                renderExecutiveProjectCards();
             } catch (err) {
                 body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + ' <button type="button" onclick="loadDataQuality()">Retry</button></div>';
             }
@@ -2246,6 +2507,13 @@
         }
 
         async function loadProjectDetails(projId, tab = "overview") {
+            const knownExec = executiveProjectsCache.find(x => x.proj_id === projId);
+            const knownPf = portfolioCache.find(x => x.proj_id === projId);
+            if ((knownExec && knownExec.plan_status === null) || (knownPf && knownPf.status === "Not planned")) {
+                openNoPlanProjectPage(projId);
+                return;
+            }
+
             activePortfolioProjId = projId;
             activeWorkspaceTab = tab;
             if (document.getElementById("view_portfolio").classList.contains("hidden")) {
@@ -2259,21 +2527,24 @@
             card.innerHTML = skeletonHtml(5);
 
             try {
+                const asOf = getSelectedAsOf();
                 const planRes = await apiRequest(BASE_URL + "/portfolio/plans/" + projId);
                 const planData = await parseApiResponse(planRes, "Failed to load project plan.");
                 activePlanCache = planData;
 
-                let html = '<div class="breadcrumb"><button type="button" class="link-btn" onclick="loadPortfolioSummary()">Portfolio Overview</button> / ' + escapeHTML(planData.proj_name) + "</div>";
+                const execHealth = knownExec ? knownExec.health : planData.portfolio_status;
+                let html = '<div class="breadcrumb"><button type="button" class="link-btn" onclick="navigate(\'executive\')">Executive Command Center</button> / <button type="button" class="link-btn" onclick="loadPortfolioSummary()">Portfolio Overview</button> / ' + escapeHTML(planData.proj_name) + "</div>";
                 html += '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
-                    '<h1 style="margin:0;font-size:22px;">' + escapeHTML(planData.proj_name) + ' <span class="badge ' + (planData.portfolio_status === "Active" ? "badge-ok" : "badge-warn") + '">' + escapeHTML(planData.portfolio_status) + "</span></h1>" +
-                    '<div><button type="button" class="secondary" onclick="loadPortfolioSummary()">← Back to Portfolio</button> ' +
+                    '<h1 style="margin:0;font-size:22px;">' + escapeHTML(planData.proj_name) + " " + renderHealthPill(execHealth) + ' <span style="font-size:12px;font-weight:400;color:var(--text-muted);">As of ' + escapeHTML(asOf) + "</span></h1>" +
+                    '<div><button type="button" class="secondary" onclick="navigate(\'executive\')">← Executive</button> ' +
+                    '<button type="button" class="secondary" onclick="loadPortfolioSummary()">Portfolio</button> ' +
                     (planData.plan
                         ? '<button type="button" onclick="openPlanModal(' + Number(projId) + ', true)">Edit Plan</button>'
                         : '<button type="button" onclick="openPlanModal(' + Number(projId) + ', false)">+ Create Plan</button>') +
                     "</div></div>";
 
                 if (!planData.plan) {
-                    html += '<div class="empty-state" style="margin-top:16px;">This legacy project has no portfolio plan yet (<strong>Not planned</strong>). Create a plan to configure budgets, expenses, milestones, and EVM.</div>';
+                    html += '<div class="empty-state" style="margin-top:16px;">No plan is configured for this project yet. Create a plan to configure budgets, expenses, milestones, and forecast.</div>';
                     card.innerHTML = html;
                     return;
                 }
@@ -2306,19 +2577,76 @@
             body.innerHTML = skeletonHtml(4);
             try {
                 if (tab === "overview") {
+                    const asOf = getSelectedAsOf();
                     const p = activePlanCache.plan;
-                    const mgr = (portfolioCache.find(x => x.proj_id === projId) || {}).manager_name || (p.manager_id ? "Employee #" + p.manager_id : "-");
-                    body.innerHTML = '<div class="kpi-grid">' + [
+                    const execProj = executiveProjectsCache.find(x => x.proj_id === projId);
+                    const mgr = (portfolioCache.find(x => x.proj_id === projId) || {}).manager_name || (execProj && execProj.manager_name) || (p.manager_id ? "Employee #" + p.manager_id : "-");
+
+                    const [progData, evmRes, msRes] = await Promise.all([
+                        loadProjectProgress(projId, asOf),
+                        apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/evm?as_of=" + encodeURIComponent(asOf)),
+                        apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/milestones?as_of=" + encodeURIComponent(asOf))
+                    ]);
+                    const evmData = await parseApiResponse(evmRes, "Failed to load forecast.");
+                    const msData = await parseApiResponse(msRes, "Failed to load milestones.");
+                    const evm = evmData.evm || {};
+                    const b = evmData.budget || {};
+                    const reasons = evmData.unavailable_reasons || {};
+                    const milestones = msData.milestones || [];
+
+                    const schedSent = describeScheduleSentence(execProj ? execProj.health : p.status, evm.spi);
+                    const costSent = describeCostSentence(evm.cpi);
+
+                    let ovHtml = '<div class="kpi-grid">' + [
                         ["Status", p.status],
                         ["Priority", p.priority],
                         ["Manager", mgr],
                         ["Approved Budget", p.bac !== null ? fmtMoney(p.bac) : "Not configured"],
                         ["Planned Start", p.planned_start_date || "-"],
-                        ["Original Deadline", p.original_end_date || "-"],
-                        ["Current Deadline", p.current_end_date || "-"],
+                        ["Current End Date", p.current_end_date || "-"],
+                        ["As Of", asOf],
                         ["Required Headcount", p.required_headcount !== null ? p.required_headcount : "Not configured"]
-                    ].map(([l, v]) => '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value" style="font-size:16px;">' + escapeHTML(v) + "</div></div>").join("") +
-                        "</div><p><strong>Description:</strong> " + escapeHTML(p.description || "No description provided.") + "</p>";
+                    ].map(([l, v]) => '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value" style="font-size:15px;">' + escapeHTML(v) + "</div></div>").join("") + "</div>";
+
+                    if (execProj && execProj.health_reasons && execProj.health_reasons.length) {
+                        ovHtml += '<div class="card" style="margin-top:12px;border-left:4px solid ' + (HEALTH_COLORS[execProj.health] || "#64748b") + ';">' +
+                            '<strong style="font-size:13px;">Health: ' + escapeHTML(healthLabel(execProj.health)) + "</strong>" +
+                            '<ul style="margin:6px 0 0 0;padding-left:18px;font-size:13px;">' +
+                            execProj.health_reasons.map(r => "<li>" + escapeHTML(r) + "</li>").join("") + "</ul></div>";
+                    }
+
+                    // Progress Bars
+                    const ppVal = progData.planned_progress_pct !== null ? Number(progData.planned_progress_pct) : null;
+                    const apVal = progData.actual_progress_pct !== null ? Number(progData.actual_progress_pct) : null;
+                    ovHtml += '<div class="card" style="margin-top:12px;"><h3 style="margin-top:0;">Planned vs Actual Progress</h3>' +
+                        '<p class="plain-lead">' + escapeHTML(schedSent) + "</p>" +
+                        '<div style="font-size:12px;color:var(--text-muted);margin-bottom:2px;">Planned: ' + escapeHTML(ppVal !== null ? progData.planned_progress_pct + "%" : "Not reported") + '</div>' +
+                        '<div class="prog-track" style="margin-bottom:8px;"><div class="prog-fill" style="background:var(--primary);width:' + Math.max(0, Math.min(100, ppVal || 0)) + '%;"></div></div>' +
+                        '<div style="font-size:12px;color:var(--text-muted);margin-bottom:2px;">Actual: ' + escapeHTML(apVal !== null ? progData.actual_progress_pct + "%" : "Not reported") + '</div>' +
+                        '<div class="prog-track"><div class="prog-fill" style="background:var(--success);width:' + Math.max(0, Math.min(100, apVal || 0)) + '%;"></div></div></div>';
+
+                    // Budget vs Actual Cost
+                    const bItems = [];
+                    if (b.bac !== null) bItems.push({ label: "Approved Budget", value: Number(b.bac) });
+                    if (b.actual_cost !== null) bItems.push({ label: "Actual Cost", value: Number(b.actual_cost) });
+                    ovHtml += '<div class="card" style="margin-top:12px;"><h3 style="margin-top:0;">Budget vs Actual Cost</h3>' +
+                        (costSent ? '<p class="plain-lead">' + escapeHTML(costSent) + "</p>" : "") +
+                        (bItems.length
+                            ? renderBarChartSvg(bItems, "label", "value", b.is_over_budget ? "#b91c1c" : "#1f5f8b", "Budget vs Actual Cost")
+                            : '<div class="empty-state">Budget or cost not reported yet.</div>') +
+                        '<div style="font-size:12px;color:var(--text-muted);margin-top:6px;">Approved: ' + escapeHTML(b.bac !== null ? fmtInrDisplay(b.bac) : "Not configured") +
+                        " | Actual: " + escapeHTML(b.actual_cost !== null ? fmtInrDisplay(b.actual_cost) : "Not reported") +
+                        " | Remaining: " + escapeHTML(b.remaining_budget !== null ? fmtInrDisplay(b.remaining_budget) : "Not reported") + "</div></div>";
+
+                    // Single-project Milestone Timeline (uses same as_of date)
+                    ovHtml += '<div class="card" style="margin-top:12px;"><h3 style="margin-top:0;">Milestone Timeline (As of ' + escapeHTML(asOf) + ")</h3>" +
+                        renderSingleProjectTimelineHtml(activePlanCache.proj_name, milestones, asOf) + "</div>";
+
+                    // Forecast Panel
+                    ovHtml += '<div class="card" style="margin-top:12px;">' + renderForecastPanelHtml(evmData, p.current_end_date) + "</div>";
+
+                    ovHtml += "<p style=\"margin-top:12px;\"><strong>Description:</strong> " + escapeHTML(p.description || "No description provided.") + "</p>";
+                    body.innerHTML = ovHtml;
                 } else if (tab === "financials") {
                     await loadProjectExpenses(projId, body);
                 } else if (tab === "milestones") {
@@ -2366,15 +2694,17 @@
             target.innerHTML = html;
         }
 
-        async function loadProjectProgress(projId) {
-            const res = await apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/progress");
+        async function loadProjectProgress(projId, asOf) {
+            const d = asOf || getSelectedAsOf();
+            const res = await apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/progress?as_of=" + encodeURIComponent(d));
             return await parseApiResponse(res, "Failed to load progress.");
         }
 
         async function loadProjectMilestones(projId, target) {
+            const asOf = getSelectedAsOf();
             const [msRes, prog] = await Promise.all([
-                apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/milestones"),
-                loadProjectProgress(projId)
+                apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/milestones?as_of=" + encodeURIComponent(asOf)),
+                loadProjectProgress(projId, asOf)
             ]);
             const msData = await parseApiResponse(msRes, "Failed to load milestones.");
             const milestones = msData.milestones || [];
@@ -2409,31 +2739,108 @@
             target.innerHTML = html;
         }
 
-        async function loadProjectEVM(projId, target) {
-            const res = await apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/evm");
-            const evmData = await parseApiResponse(res, "Failed to load EVM.");
+        function renderForecastPanelHtml(evmData, currentEndDate) {
             const evm = evmData.evm || {};
             const reasons = evmData.unavailable_reasons || {};
             const fmtVarColor = v => v === null ? "" : (Number(v) < 0 ? "color:var(--danger);" : "color:var(--success);");
-            const fmtIdxColor = v => v === null ? "" : (Number(v) < 0.9 ? "color:var(--danger);" : (Number(v) >= 1 ? "color:var(--success);" : "color:var(--warning);"));
-            let html = '<h3 style="margin-top:0;">Advanced Project Analytics — Earned Value Management (as of ' + escapeHTML(evmData.as_of) + ")</h3>";
-            html += '<div class="kpi-grid">' + [
-                ["BAC", evm.bac !== null ? fmtMoney(evm.bac) : "Not configured", "Approved project budget", ""],
-                ["PV", evm.pv !== null ? fmtMoney(evm.pv) : "Unavailable", "PV = BAC × Planned Progress", ""],
-                ["EV", evm.ev !== null ? fmtMoney(evm.ev) : "Unavailable", "EV = BAC × Actual Progress", ""],
-                ["AC", evm.ac !== null ? fmtMoney(evm.ac) : "Not reported", "Sum of non-deleted expenses", ""],
-                ["CV", evm.cv !== null ? fmtMoney(evm.cv) : "Unavailable", "CV = EV - AC", fmtVarColor(evm.cv)],
-                ["SV", evm.sv !== null ? fmtMoney(evm.sv) : "Unavailable", "SV = EV - PV", fmtVarColor(evm.sv)],
-                ["CPI", evm.cpi !== null ? evm.cpi : "Unavailable", "CPI = EV / AC", fmtIdxColor(evm.cpi)],
-                ["SPI", evm.spi !== null ? evm.spi : "Unavailable", "SPI = EV / PV", fmtIdxColor(evm.spi)],
-                ["EAC", evm.eac !== null ? fmtMoney(evm.eac) : "Unavailable", "EAC = BAC / CPI", ""],
-                ["VAC", evm.vac !== null ? fmtMoney(evm.vac) : "Unavailable", "VAC = BAC - EAC", fmtVarColor(evm.vac)],
-                ["EAC (Optimistic)", evm.eac_optimistic !== null ? fmtMoney(evm.eac_optimistic) : "Unavailable", "AC + (BAC - EV)", ""],
-                ["Forecast Finish", evm.forecast_status === "Available" ? (evm.forecast_finish_date || evm.forecast_duration_days + "d") : "Too early to forecast", "Requires SPI and >= 10% elapsed duration", ""]
-            ].map(([l, v, tip, style]) => '<div class="kpi-card" title="' + escapeHTML(tip) + '"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value" style="' + style + '">' + escapeHTML(v) + "</div></div>").join("") + "</div>";
+            const fmtIdxColor = v => v === null ? "" : (Number(v) < WARN_INDEX_THRESHOLD ? "color:var(--danger);" : (Number(v) >= 1 ? "color:var(--success);" : "color:var(--warning);"));
+
+            const schedSent = describeScheduleSentence(null, evm.spi);
+            const costSent = describeCostSentence(evm.cpi);
+            const lead = schedSent + (costSent ? " " + costSent : "");
+
+            let html = '<h3 style="margin-top:0;">Forecast (As of ' + escapeHTML(evmData.as_of) + ")</h3>";
+            html += '<p class="plain-lead">' + escapeHTML(lead) + "</p>";
+            html += '<div class="gauge-grid">' +
+                renderIndexGaugeSvg("Schedule pace (SPI)", evm.spi, "1.00 is on schedule; below 0.95 is behind.", reasons.spi) +
+                renderIndexGaugeSvg("Cost efficiency (CPI)", evm.cpi, "1.00 is on budget; below 0.95 is overspending.", reasons.cpi) +
+                '<div class="gauge-card"><div style="font-size:12px;font-weight:700;">Forecast finish date</div>' +
+                '<div style="font-size:18px;font-weight:700;margin:10px 0 4px 0;">' + escapeHTML(evm.forecast_status === "Available" ? (evm.forecast_finish_date || evm.forecast_duration_days + "d") : "Not reported") + "</div>" +
+                '<div style="font-size:12px;color:var(--text-muted);">Current end date: ' + escapeHTML(currentEndDate || "Not configured") + "</div>" +
+                '<div class="gauge-explain">' + escapeHTML(evm.forecast_status === "Available" ? "Projected completion date at current schedule pace." : (reasons.forecast || "Too early to forecast.")) + "</div></div>" +
+                '<div class="gauge-card"><div style="font-size:12px;font-weight:700;">Estimated total cost (EAC)</div>' +
+                '<div style="font-size:18px;font-weight:700;margin:10px 0 4px 0;">' + escapeHTML(evm.eac !== null ? fmtInrDisplay(evm.eac) : "Not reported") + "</div>" +
+                '<div style="font-size:12px;color:var(--text-muted);">Approved budget (BAC): ' + escapeHTML(evm.bac !== null ? fmtInrDisplay(evm.bac) : "Not configured") + "</div>" +
+                '<div class="gauge-explain">Projected final cost at current efficiency vs approved budget.</div></div>' +
+                "</div>";
+
             const reasonList = Object.values(reasons);
-            if (reasonList.length) html += '<p style="font-size:12px;color:var(--text-muted);"><strong>Unavailable metrics:</strong> ' + escapeHTML(reasonList.join(" ")) + "</p>";
-            target.innerHTML = html;
+            if (reasonList.length) {
+                html += '<p style="font-size:12px;color:var(--text-muted);margin:6px 0 0 0;"><strong>Unavailable metrics:</strong> ' + escapeHTML(reasonList.join(" ")) + "</p>";
+            }
+
+            html += '<details class="evm-details"><summary>Details (Earned Value numbers)</summary>' +
+                '<div class="kpi-grid" style="margin-top:10px;">' + [
+                    ["Approved Budget (BAC)", evm.bac !== null ? fmtInrDisplay(evm.bac) : "Not configured", "Approved project budget", ""],
+                    ["Planned Value (PV)", evm.pv !== null ? fmtInrDisplay(evm.pv) : "Not reported", "PV = BAC × Planned Progress", ""],
+                    ["Earned Value (EV)", evm.ev !== null ? fmtInrDisplay(evm.ev) : "Not reported", "EV = BAC × Actual Progress", ""],
+                    ["Actual Cost (AC)", evm.ac !== null ? fmtInrDisplay(evm.ac) : "Not reported", "Sum of non-deleted expenses", ""],
+                    ["Cost Variance (CV)", evm.cv !== null ? fmtInrDisplay(evm.cv) : "Not reported", "CV = EV - AC", fmtVarColor(evm.cv)],
+                    ["Schedule Variance (SV)", evm.sv !== null ? fmtInrDisplay(evm.sv) : "Not reported", "SV = EV - PV", fmtVarColor(evm.sv)],
+                    ["Cost efficiency (CPI)", evm.cpi !== null ? evm.cpi : "Not reported", "CPI = EV / AC", fmtIdxColor(evm.cpi)],
+                    ["Schedule pace (SPI)", evm.spi !== null ? evm.spi : "Not reported", "SPI = EV / PV", fmtIdxColor(evm.spi)],
+                    ["Estimated total cost (EAC)", evm.eac !== null ? fmtInrDisplay(evm.eac) : "Not reported", "EAC = BAC / CPI", ""],
+                    ["Variance at Completion (VAC)", evm.vac !== null ? fmtInrDisplay(evm.vac) : "Not reported", "VAC = BAC - EAC", fmtVarColor(evm.vac)],
+                    ["EAC (Optimistic)", evm.eac_optimistic !== null ? fmtInrDisplay(evm.eac_optimistic) : "Not reported", "AC + (BAC - EV)", ""],
+                    ["Forecast finish date", evm.forecast_status === "Available" ? (evm.forecast_finish_date || evm.forecast_duration_days + "d") : "Too early to forecast", "Requires SPI and >= 10% elapsed duration", ""]
+                ].map(([l, v, tip, style]) => '<div class="kpi-card" title="' + escapeHTML(tip) + '"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value" style="font-size:15px;' + style + '">' + escapeHTML(v) + "</div></div>").join("") +
+                "</div></details>";
+            return html;
+        }
+
+        function renderSingleProjectTimelineHtml(projName, milestones, asOfStr) {
+            if (!milestones || !milestones.length) {
+                return '<div class="empty-state">No milestones configured yet.</div>';
+            }
+            const refMs = _parseDateMs(asOfStr);
+            const validStarts = milestones.map(m => _parseDateMs(m.planned_start)).filter(Number.isFinite);
+            const validEnds = milestones.map(m => _parseDateMs(m.planned_end)).filter(Number.isFinite);
+            const hasRange = validStarts.length > 0 && validEnds.length > 0;
+            const minT = hasRange ? Math.min(...validStarts) : 0;
+            const maxT = hasRange ? Math.max(...validEnds, minT + 86400000) : 0;
+            const span = hasRange ? (maxT - minT) : 1;
+            const showLine = hasRange && refMs >= minT && refMs <= maxT;
+            const linePct = showLine ? ((refMs - minT) / span) * 100 : 0;
+
+            let html = '<div class="gantt-legend">' +
+                '<span class="gantt-legend-item"><span class="gantt-swatch" style="background:var(--success);"></span>Completed</span>' +
+                '<span class="gantt-legend-item"><span class="gantt-swatch" style="background:var(--danger);"></span>Overdue</span>' +
+                '<span class="gantt-legend-item"><span class="gantt-swatch" style="background:var(--primary);"></span>In progress</span>' +
+                '<span class="gantt-legend-item"><span class="gantt-swatch" style="background:#64748b;"></span>Upcoming</span>' +
+                (showLine ? '<span class="gantt-legend-item"><span class="gantt-swatch" style="background:var(--warning);width:3px;"></span>As of (' + escapeHTML(asOfStr) + ")</span>" : "") +
+                "</div>";
+
+            const sorted = [...milestones].sort((a, b) => String(a.planned_start || "9999").localeCompare(String(b.planned_start || "9999")));
+            sorted.forEach(m => {
+                const meta = _timelineStatusMeta(m, refMs);
+                const sMs = _parseDateMs(m.planned_start);
+                const eMs = _parseDateMs(m.planned_end);
+                const pctVal = Number.isFinite(Number(m.completion_pct)) ? Math.max(0, Math.min(100, Number(m.completion_pct))) : 0;
+                const pctStr = m.completion_pct !== null && m.completion_pct !== undefined ? escapeHTML(m.completion_pct) + "%" : "Not reported";
+                const tipHtml = "<strong>" + escapeHTML(projName) + "</strong><br>" + escapeHTML(m.title) + "<br><strong>Status:</strong> " + escapeHTML(meta.label) + "<br><strong>Dates:</strong> " + escapeHTML(m.planned_start || "Missing") + " → " + escapeHTML(m.planned_end || "Missing") + "<br><strong>Progress:</strong> " + pctStr;
+                let track = "";
+                if (!hasRange || !Number.isFinite(sMs) || !Number.isFinite(eMs)) {
+                    track = '<div style="font-size:11px;color:var(--text-muted);font-style:italic;">Dates missing</div>';
+                } else {
+                    const leftPct = Math.max(0, ((sMs - minT) / span) * 100);
+                    const widthPct = Math.min(Math.max(2, ((eMs - sMs) / span) * 100), 100 - leftPct);
+                    const fillPct = widthPct * (pctVal / 100);
+                    track = '<div class="gantt-track" tabindex="0" onmousemove="showGanttTooltip(event, this.dataset.tip)" onmouseleave="hideGanttTooltip()" onfocus="showGanttTooltip(null, this.dataset.tip)" onblur="hideGanttTooltip()" data-tip="' + escapeHTML(tipHtml) + '">' +
+                        '<div class="gantt-bar ' + meta.cls + '" style="left:' + leftPct.toFixed(2) + "%;width:" + widthPct.toFixed(2) + '%;"></div>' +
+                        '<div class="gantt-fill ' + meta.cls + '" style="left:' + leftPct.toFixed(2) + "%;width:" + fillPct.toFixed(2) + '%;"></div>' +
+                        (showLine ? '<div class="gantt-today-line" style="left:' + linePct.toFixed(2) + '%;"></div>' : "") + "</div>";
+                }
+                html += '<div class="gantt-row"><div class="gantt-ms-title">' + escapeHTML(m.title) + "</div>" + track + '<div style="text-align:right;white-space:nowrap;">' + pctStr + "</div></div>";
+            });
+            return html;
+        }
+
+        async function loadProjectEVM(projId, target) {
+            const asOf = getSelectedAsOf();
+            const res = await apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/evm?as_of=" + encodeURIComponent(asOf));
+            const evmData = await parseApiResponse(res, "Failed to load forecast.");
+            const currentEnd = activePlanCache && activePlanCache.plan ? activePlanCache.plan.current_end_date : null;
+            target.innerHTML = renderForecastPanelHtml(evmData, currentEnd);
         }
 
         // ===== DEDICATED VIEWS: BUDGETS, EXPENSE LEDGER, TIMELINE =====
@@ -2450,6 +2857,7 @@
                 });
                 html += "</tbody></table></div>";
                 body.innerHTML = html;
+                renderExecutiveProjectCards();
             } catch (err) {
                 body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + "</div>";
             }
@@ -2554,9 +2962,10 @@
             try {
                 await fetchPortfolioSummaryData();
                 const planned = portfolioCache.filter(p => p.status !== "Not planned");
+                const asOfStr = getSelectedAsOf();
                 const all = [];
                 await Promise.all(planned.map(async p => {
-                    const r = await apiRequest(BASE_URL + "/portfolio/plans/" + p.proj_id + "/milestones");
+                    const r = await apiRequest(BASE_URL + "/portfolio/plans/" + p.proj_id + "/milestones?as_of=" + encodeURIComponent(asOfStr));
                     const d = await parseApiResponse(r, "Failed to load milestones for " + p.proj_name + ".");
                     (d.milestones || []).forEach(m => all.push(Object.assign({}, m, { proj_name: p.proj_name })));
                 }));
@@ -2565,7 +2974,7 @@
                     return;
                 }
 
-                const todayStr = todayIsoLocal();
+                const todayStr = asOfStr;
                 const todayMs = _parseDateMs(todayStr);
 
                 const validStarts = all.map(m => _parseDateMs(m.planned_start)).filter(Number.isFinite);
@@ -2598,7 +3007,7 @@
                         cursor.setMonth(cursor.getMonth() + 1);
                     }
                     if (showTodayLine) {
-                        monthTicksHtml += '<span class="gantt-today-badge" style="left:' + todayPct.toFixed(2) + '%;">Today</span>';
+                        monthTicksHtml += '<span class="gantt-today-badge" style="left:' + todayPct.toFixed(2) + '%;">' + escapeHTML(todayStr) + "</span>";
                     }
                 }
 
@@ -2619,7 +3028,7 @@
                     '<span class="gantt-legend-item"><span class="gantt-swatch" style="background:var(--danger);"></span>Overdue</span>' +
                     '<span class="gantt-legend-item"><span class="gantt-swatch" style="background:var(--primary);"></span>In progress</span>' +
                     '<span class="gantt-legend-item"><span class="gantt-swatch" style="background:#64748b;"></span>Upcoming</span>' +
-                    (showTodayLine ? '<span class="gantt-legend-item"><span class="gantt-swatch" style="background:var(--warning);width:3px;"></span>Today (' + escapeHTML(todayStr) + ")</span>" : "") +
+                    (showTodayLine ? '<span class="gantt-legend-item"><span class="gantt-swatch" style="background:var(--warning);width:3px;"></span>As of (' + escapeHTML(todayStr) + ")</span>" : "") +
                     '<span style="margin-left:auto;color:var(--text-muted);">' + escapeHTML(all.length) + " milestones across " + escapeHTML(groups.length) + " projects</span>" +
                     "</div>";
 
@@ -2691,6 +3100,7 @@
 
                 html += "</div></div>";
                 body.innerHTML = html;
+                renderExecutiveProjectCards();
             } catch (err) {
                 body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + "</div>";
             }
