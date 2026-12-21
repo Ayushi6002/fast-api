@@ -7,11 +7,11 @@ import uvicorn
 playwright = pytest.importorskip("playwright.sync_api")
 
 import main  # noqa: E402
-from conftest import PASSWORD, register  # noqa: E402
+from conftest import PASSWORD, create_user  # noqa: E402
 
 
 def test_ui_routes_smoke(client):
-    assert register(client).status_code == 201
+    create_user()
     server = uvicorn.Server(uvicorn.Config(main.app, host="127.0.0.1", port=8765, log_level="error"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()

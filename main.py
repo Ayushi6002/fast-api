@@ -92,7 +92,7 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
     try:
         cursor.execute(
             """
-            SELECT id, username, email, is_active
+            SELECT id, username, email, is_active, role
             FROM users
             WHERE id = %s
             """,
@@ -110,7 +110,8 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
         return {
             "id": user[0],
             "username": user[1],
-            "email": user[2]
+            "email": user[2],
+            "role": user[4],
         }
 
     finally:
@@ -235,12 +236,24 @@ def reactivate_employee(
     
 
 
+def require_admin(current_user: dict = Depends(get_current_user)):
+    if current_user.get("role") != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required"
+        )
+    return current_user
+
+
 # ==================================================
-# 1. USER REGISTRATION
+# 1. USER REGISTRATION (ADMIN ONLY)
 # ==================================================
 
 @app.post("/auth/register", status_code=201)
-def register_user(user: UserRegister):
+def register_user(
+    user: UserRegister,
+    _admin: dict = Depends(require_admin),
+):
 
     conn = get_connection()
     cursor = conn.cursor()

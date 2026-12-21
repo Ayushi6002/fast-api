@@ -91,9 +91,23 @@ def client():
     return TestClient(main.app, raise_server_exceptions=False)
 
 
-def register(client, username="tester", email="tester@example.com", password=PASSWORD):
-    return client.post("/auth/register", json={
-        "username": username, "email": email, "password": password})
+def create_user(username="tester", email="tester@example.com", password=PASSWORD, role="management"):
+    pw_hash = auth.hash_password(password)
+    sql(
+        """
+        INSERT INTO users (username, email, password_hash, role, is_active)
+        VALUES (%s, %s, %s, %s, TRUE)
+        """,
+        (username, email.lower(), pw_hash, role),
+    )
+
+
+def register(client, username="tester", email="tester@example.com", password=PASSWORD, headers=None):
+    return client.post(
+        "/auth/register",
+        headers=headers,
+        json={"username": username, "email": email, "password": password},
+    )
 
 
 def login(client, username="tester", password=PASSWORD):
@@ -101,11 +115,19 @@ def login(client, username="tester", password=PASSWORD):
 
 
 @pytest.fixture
-def headers(client):
-    reg_resp = register(client)
-    assert reg_resp.status_code == 201, (
-        f"Register failed: status={reg_resp.status_code}, detail={reg_resp.json().get('detail')}"
+def admin_headers(client):
+    create_user(username="admin_user", email="admin@example.com", password=PASSWORD, role="admin")
+    login_resp = login(client, username="admin_user", password=PASSWORD)
+    assert login_resp.status_code == 200, (
+        f"Admin login failed: status={login_resp.status_code}, detail={login_resp.json().get('detail')}"
     )
+    body = login_resp.json()
+    return {"Authorization": f"Bearer {body['access_token']}"}
+
+
+@pytest.fixture
+def headers(client):
+    create_user(username="tester", email="tester@example.com", password=PASSWORD, role="management")
     login_resp = login(client)
     assert login_resp.status_code == 200, (
         f"Login failed: status={login_resp.status_code}, detail={login_resp.json().get('detail')}"

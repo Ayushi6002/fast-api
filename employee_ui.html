@@ -904,32 +904,6 @@
                 <div style="margin-top: 14px;">
                     <button type="submit" id="login_submit_btn" style="width: 100%;">Sign In</button>
                 </div>
-                <p style="margin-top: 12px; font-size: 13px;">
-                    Need an account? <button type="button" class="link-btn"
-                        onclick="toggleAuthMode(true)">Register</button>
-                </p>
-            </form>
-
-            <form id="register_form" class="hidden" novalidate>
-                <label for="reg_username">Username</label>
-                <input type="text" id="reg_username" autocomplete="username" required>
-                <div class="field-err" id="reg_username_err"></div>
-
-                <label for="reg_email">Email</label>
-                <input type="email" id="reg_email" autocomplete="email" required>
-                <div class="field-err" id="reg_email_err"></div>
-
-                <label for="reg_password">Password (min 8 chars)</label>
-                <input type="password" id="reg_password" autocomplete="new-password" required>
-                <div class="field-err" id="reg_password_err"></div>
-
-                <div style="margin-top: 14px;">
-                    <button type="submit" id="reg_submit_btn" style="width: 100%;">Create Account</button>
-                </div>
-                <p style="margin-top: 12px; font-size: 13px;">
-                    Already registered? <button type="button" class="link-btn" onclick="toggleAuthMode(false)">Sign
-                        In</button>
-                </p>
             </form>
         </div>
     </div>
@@ -1458,12 +1432,6 @@
         });
 
         // ===== AUTH =====
-        function toggleAuthMode(showReg) {
-            document.getElementById("login_form").classList.toggle("hidden", showReg);
-            document.getElementById("register_form").classList.toggle("hidden", !showReg);
-            document.getElementById("auth_title").textContent = showReg ? "Create Account" : "Sign In";
-        }
-
         document.getElementById("login_form").addEventListener("submit", async e => {
             e.preventDefault();
             const u = document.getElementById("login_username").value.trim();
@@ -1485,34 +1453,6 @@
                 accessToken = data.access_token;
                 sessionStorage.setItem("access_token", accessToken);
                 await checkExistingSession();
-            } catch (err) {
-                showToast(err.message, "err");
-            } finally {
-                btn.disabled = false;
-            }
-        });
-
-        document.getElementById("register_form").addEventListener("submit", async e => {
-            e.preventDefault();
-            const u = document.getElementById("reg_username").value.trim();
-            const em = document.getElementById("reg_email").value.trim();
-            const p = document.getElementById("reg_password").value;
-            document.getElementById("reg_username_err").textContent = u.length >= 3 ? "" : "Min 3 characters.";
-            document.getElementById("reg_email_err").textContent = em.includes("@") ? "" : "Valid email required.";
-            document.getElementById("reg_password_err").textContent = p.length >= 8 ? "" : "Min 8 characters.";
-            if (u.length < 3 || !em.includes("@") || p.length < 8) return;
-
-            const btn = document.getElementById("reg_submit_btn");
-            btn.disabled = true;
-            try {
-                const res = await fetch(BASE_URL + "/auth/register", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ username: u, email: em, password: p })
-                });
-                const data = await parseApiResponse(res, "Registration failed.");
-                showToast("Account created. Please sign in.");
-                toggleAuthMode(false);
             } catch (err) {
                 showToast(err.message, "err");
             } finally {
