@@ -21,6 +21,7 @@ from models import (
 from database import get_connection
 from analytics import build_router
 from portfolio import build_router as build_portfolio_router
+from executive import build_router as build_executive_router
 
 from auth import (
     hash_password,
@@ -921,3 +922,6 @@ app.include_router(build_router(get_current_user, lambda: get_connection()))
 
 
 app.include_router(build_portfolio_router(get_current_user, lambda: get_connection()))
+
+
+app.include_router(build_executive_router(get_current_user, lambda: get_connection()))
