@@ -463,6 +463,9 @@ def compute_executive_summary(conn, as_of: date) -> dict:
     due_7 = 0
     due_15 = 0
     due_30 = 0
+    delayed_deadline_only = 0
+    delayed_milestone_only = 0
+    delayed_both = 0
     total_required_headcount = 0
     total_deadline_changes = 0
     total_open_risks = 0
@@ -584,6 +587,16 @@ def compute_executive_summary(conn, as_of: date) -> dict:
             budget_approaching_threshold=portfolio_config.BUDGET_APPROACHING_THRESHOLD,
         )
         health_counts[health_info["health"]] += 1
+
+        if health_info["health"] == "Delayed":
+            dl_passed = current_end_date is not None and current_end_date < as_of
+            ms_over = ms_overdue > 0
+            if dl_passed and ms_over:
+                delayed_both += 1
+            elif dl_passed:
+                delayed_deadline_only += 1
+            elif ms_over:
+                delayed_milestone_only += 1
 
         if plan_status in ("Active", "Not Started") and current_end_date is not None:
             days_until = (current_end_date - as_of).days
@@ -721,6 +734,12 @@ def compute_executive_summary(conn, as_of: date) -> dict:
             "next_7_days": due_7,
             "next_15_days": due_15,
             "next_30_days": due_30,
+        },
+        "delayed_breakdown": {
+            "total_delayed": delayed_deadline_only + delayed_milestone_only + delayed_both,
+            "deadline_passed_only": delayed_deadline_only,
+            "overdue_milestone_only": delayed_milestone_only,
+            "both": delayed_both,
         },
     }
 

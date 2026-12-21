@@ -718,13 +718,15 @@
                             <div class="toolbar no-print" style="margin:0;align-items:flex-end;">
                                 <div>
                                     <label for="exec_as_of">As Of</label>
-                                    <input type="date" id="exec_as_of">
+                                    <input type="date" id="exec_as_of" onchange="loadExecutiveSummary()">
                                 </div>
-                                <div style="flex:0 0 auto;">
+                                <div style="flex:0 0 auto;display:flex;gap:6px;">
+                                    <button type="button" class="secondary" onclick="resetExecutiveAsOfToday()">Today</button>
                                     <button type="button" id="refresh_executive_btn" onclick="loadExecutiveSummary()">Refresh</button>
                                 </div>
                             </div>
                         </div>
+                        <div id="exec_viewing_as_of" style="font-size:12px;color:var(--text-muted);margin-bottom:12px;"></div>
                         <div id="executive_body"></div>
                     </div>
                 </section>
@@ -1337,15 +1339,27 @@
             }
         }
 
+        function todayIsoLocal() {
+            const d = new Date();
+            const m = String(d.getMonth() + 1).padStart(2, "0");
+            const day = String(d.getDate()).padStart(2, "0");
+            return d.getFullYear() + "-" + m + "-" + day;
+        }
+
+        function resetExecutiveAsOfToday() {
+            const asOfInput = document.getElementById("exec_as_of");
+            if (asOfInput) asOfInput.value = todayIsoLocal();
+            loadExecutiveSummary();
+        }
+
         function openPortfolioWithFilter(statusFilter, sortBy, searchText = "") {
-            navigate("portfolio");
             const sf = document.getElementById("pf_status_filter");
             const ps = document.getElementById("pf_sort");
             const q = document.getElementById("pf_search");
             if (sf) sf.value = statusFilter || "";
             if (ps) ps.value = sortBy || "proj_name";
             if (q) q.value = searchText || "";
-            if (portfolioCache && portfolioCache.length) renderPortfolioTable();
+            navigate("portfolio");
         }
 
         function renderHealthDonutSvg(counts, total) {
@@ -1387,11 +1401,20 @@
             if (!body) return;
             body.innerHTML = skeletonHtml(5);
             const asOfInput = document.getElementById("exec_as_of");
-            const qs = asOfInput && asOfInput.value ? "?as_of=" + encodeURIComponent(asOfInput.value) : "";
+            if (asOfInput && !asOfInput.value) {
+                asOfInput.value = todayIsoLocal();
+            }
+            const viewingEl = document.getElementById("exec_viewing_as_of");
+            const requestedAsOf = asOfInput && asOfInput.value ? asOfInput.value : "";
+            const qs = requestedAsOf ? "?as_of=" + encodeURIComponent(requestedAsOf) : "";
             try {
                 const res = await apiRequest(BASE_URL + "/executive/summary" + qs);
                 const data = await parseApiResponse(res, "Unable to load executive summary.");
                 loadDbHealthFooter();
+
+                if (viewingEl) {
+                    viewingEl.innerHTML = 'Viewing as of <strong>' + escapeHTML(data.as_of || requestedAsOf) + "</strong>";
+                }
 
                 const co = data.company_overview || {};
                 const ph = data.project_health || {};
@@ -1399,6 +1422,7 @@
                 const fin = data.financial_overview || {};
                 const del = data.delivery_overview || {};
                 const due = del.deadlines_due || {};
+                const delayedBd = del.delayed_breakdown || {};
                 const wf = data.workforce_overview || {};
                 const alerts = data.management_alerts || [];
                 const insights = data.executive_insights || [];
@@ -1480,7 +1504,10 @@
                     ["Due in 15 Days", due.next_15_days ?? 0],
                     ["Due in 30 Days", due.next_30_days ?? 0],
                     ["Overdue Milestones", del.overdue_milestones_total ?? 0],
-                    ["Open High Risks", del.unresolved_high_risks_total ?? 0]
+                    ["Open High Risks", del.unresolved_high_risks_total ?? 0],
+                    ["Delayed: Deadline Only", delayedBd.deadline_passed_only ?? 0],
+                    ["Delayed: Milestone Only", delayedBd.overdue_milestone_only ?? 0],
+                    ["Delayed: Both", delayedBd.both ?? 0]
                 ].map(([l, v]) => '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value" style="font-size:18px;">' + escapeHTML(v) + "</div></div>").join("") + "</div></div>";
 
                 html += '<div class="card"><h3 style="margin-top:0;">Workforce Capacity</h3><div class="kpi-grid">' + [

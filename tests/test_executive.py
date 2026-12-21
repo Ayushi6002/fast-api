@@ -511,3 +511,42 @@ def test_format_inr_and_s1_review_items(client, headers):
     assert "0 is Delayed" not in insights["health"]
     assert body["financial_overview"]["total_remaining_budget"] == "500000.00"
 
+
+def test_delayed_breakdown_mutually_exclusive(client, headers):
+    as_of = date(2026, 6, 15)
+    p_dl = _create_project(client, headers, "Deadline Only")
+    p_ms = _create_project(client, headers, "Milestone Only")
+    p_both = _create_project(client, headers, "Both Delayed")
+
+    _create_plan(client, headers, p_dl, status="Active", bac="50000.00", current_end_date="2026-06-10")
+    _create_plan(client, headers, p_ms, status="Active", bac="50000.00", current_end_date="2026-07-10")
+    _create_plan(client, headers, p_both, status="Active", bac="50000.00", current_end_date="2026-06-10")
+
+    for pid in (p_ms, p_both):
+        r = client.post(
+            f"/portfolio/plans/{pid}/milestones",
+            headers=headers,
+            json={
+                "title": "Late MS",
+                "status": "In Progress",
+                "weight": "1.00",
+                "planned_start": "2026-06-01",
+                "planned_end": "2026-06-12",
+                "completion_pct": "20.00",
+            },
+        )
+        assert r.status_code == 201
+
+    r = client.get(f"/executive/summary?as_of={as_of.isoformat()}", headers=headers)
+    assert r.status_code == 200
+    body = r.json()
+    _assert_no_floats(body)
+
+    db = body["delivery_overview"]["delayed_breakdown"]
+    assert db["deadline_passed_only"] == 1
+    assert db["overdue_milestone_only"] == 1
+    assert db["both"] == 1
+    assert db["total_delayed"] == 3
+    assert db["total_delayed"] == body["project_health"]["counts"]["Delayed"]
+
+
