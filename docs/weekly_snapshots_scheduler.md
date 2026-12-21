@@ -1,6 +1,6 @@
 # Weekly Snapshot Scheduler (Windows Task Scheduler)
 
-> **Not enabled by default.** `scripts/take_weekly_snapshot.py` currently permits **`practice_test` only** and refuses `practice` and `practice_demo` with no override. Replace `<DBNAME>` only after you intentionally approve enabling a target database.
+> **Real snapshot collection is NOT enabled.** `scripts/take_weekly_snapshot.py` currently permits **`practice_test` only** and refuses `practice` and `practice_demo` with no override. Replace `<DBNAME>` only after you intentionally approve enabling a target database.
 
 ## Task Settings
 - **Trigger:** Weekly, every Monday at `09:00` local time.
