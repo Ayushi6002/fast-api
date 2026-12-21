@@ -550,3 +550,65 @@ def test_delayed_breakdown_mutually_exclusive(client, headers):
     assert db["total_delayed"] == body["project_health"]["counts"]["Delayed"]
 
 
+def test_as_of_expense_filtering_and_pre_start_rule(client, headers):
+    p_hist = _create_project(client, headers, "Historical Expenses")
+    p_unrep = _create_project(client, headers, "Unreported Project")
+    p_future = _create_project(client, headers, "Pre-Start Project")
+
+    today = date.today()
+    past_d = today - timedelta(days=10)
+    mid_d = today - timedelta(days=5)
+    after_d = today - timedelta(days=1)
+
+    _create_plan(client, headers, p_hist, status="Active", bac="100000.00", planned_start_date=past_d.isoformat())
+    _create_plan(client, headers, p_unrep, status="Active", bac="100000.00", planned_start_date=past_d.isoformat())
+    _create_plan(
+        client,
+        headers,
+        p_future,
+        status="Active",
+        bac="100000.00",
+        planned_start_date=(today + timedelta(days=10)).isoformat(),
+        original_end_date=(today + timedelta(days=60)).isoformat(),
+    )
+
+    # Expenses before and after mid_d
+    assert client.post(
+        f"/portfolio/plans/{p_hist}/expenses",
+        headers=headers,
+        json={"amount": "15000.00", "expense_date": past_d.isoformat(), "category": "Hardware", "description": "Early"},
+    ).status_code == 201
+    assert client.post(
+        f"/portfolio/plans/{p_hist}/expenses",
+        headers=headers,
+        json={"amount": "25000.00", "expense_date": after_d.isoformat(), "category": "Hardware", "description": "Later"},
+    ).status_code == 201
+
+    # Add a High/High open risk to p_future — pre-start must still be "Not enough data"
+    sql(
+        "INSERT INTO project_risks (proj_id, title, severity, likelihood, status) VALUES (%s, 'Early Risk', 'Critical', 'High', 'Open')",
+        (p_future,),
+    )
+
+    # Query as of mid_d: only Early expense counts; Unreported stays null; Pre-start is Not enough data
+    r_mid = client.get(f"/executive/summary?as_of={mid_d.isoformat()}", headers=headers)
+    assert r_mid.status_code == 200
+    body_mid = r_mid.json()
+    _assert_no_floats(body_mid)
+    by_id = {p["proj_id"]: p for p in body_mid["projects"]}
+
+    assert by_id[p_hist]["actual_cost"] == "15000.00"
+    assert by_id[p_hist]["expense_count"] == 1
+    assert by_id[p_unrep]["spend_state"] == "Not reported"
+    assert by_id[p_unrep]["actual_cost"] is None
+    assert by_id[p_future]["health"] == "Not enough data"
+
+    # Query as of today: total expenditure equals /portfolio/summary total
+    r_today = client.get(f"/executive/summary?as_of={today.isoformat()}", headers=headers)
+    pf = client.get("/portfolio/summary", headers=headers).json()["overview"]
+    assert r_today.status_code == 200
+    assert r_today.json()["financial_overview"]["total_actual_expenditure"] == pf["total_actual_expenditure"]
+    assert r_today.json()["financial_overview"]["total_actual_expenditure"] == "40000.00"
+
+
+

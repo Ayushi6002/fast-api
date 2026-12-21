@@ -370,7 +370,7 @@ def compute_executive_summary(conn, as_of: date) -> dict:
             LEFT JOIN (
                 SELECT proj_id, SUM(amount) AS total_amount, COUNT(*) AS expense_count
                 FROM project_expenses
-                WHERE deleted_at IS NULL
+                WHERE deleted_at IS NULL AND expense_date <= %s
                 GROUP BY proj_id
             ) exp ON exp.proj_id = p.proj_id
             LEFT JOIN (
@@ -400,7 +400,7 @@ def compute_executive_summary(conn, as_of: date) -> dict:
             ) dch ON dch.proj_id = p.proj_id
             ORDER BY p.proj_id
             """,
-            (list(unresolved_statuses), crit_sev, high_sev, high_lik, list(unresolved_statuses)),
+            (as_of, list(unresolved_statuses), crit_sev, high_sev, high_lik, list(unresolved_statuses)),
         )
         project_rows = cur.fetchall()
 
@@ -570,22 +570,28 @@ def compute_executive_summary(conn, as_of: date) -> dict:
             elapsed_days=elapsed_days,
         )
 
-        health_info = classify_project_health(
-            plan_status=plan_status,
-            current_end_date=current_end_date,
-            as_of=as_of,
-            milestone_count=ms_count,
-            overdue_milestone_count=ms_overdue,
-            bac=bac,
-            budget_utilization_pct=bm["budget_utilization_pct"],
-            cpi=evm_raw["cpi"],
-            spi=evm_raw["spi"],
-            eac=evm_raw["eac"],
-            unresolved_high_risk_count=proj_high_risks,
-            cpi_warn_threshold=portfolio_config.CPI_WARN_THRESHOLD,
-            spi_warn_threshold=portfolio_config.SPI_WARN_THRESHOLD,
-            budget_approaching_threshold=portfolio_config.BUDGET_APPROACHING_THRESHOLD,
-        )
+        if plan_status in ("Active", "Not Started") and planned_start_date is not None and planned_start_date > as_of:
+            health_info = {
+                "health": "Not enough data",
+                "reasons": [f"Project has not started yet (planned start {planned_start_date.isoformat()})."],
+            }
+        else:
+            health_info = classify_project_health(
+                plan_status=plan_status,
+                current_end_date=current_end_date,
+                as_of=as_of,
+                milestone_count=ms_count,
+                overdue_milestone_count=ms_overdue,
+                bac=bac,
+                budget_utilization_pct=bm["budget_utilization_pct"],
+                cpi=evm_raw["cpi"],
+                spi=evm_raw["spi"],
+                eac=evm_raw["eac"],
+                unresolved_high_risk_count=proj_high_risks,
+                cpi_warn_threshold=portfolio_config.CPI_WARN_THRESHOLD,
+                spi_warn_threshold=portfolio_config.SPI_WARN_THRESHOLD,
+                budget_approaching_threshold=portfolio_config.BUDGET_APPROACHING_THRESHOLD,
+            )
         health_counts[health_info["health"]] += 1
 
         if health_info["health"] == "Delayed":
