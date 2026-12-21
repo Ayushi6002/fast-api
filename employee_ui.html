@@ -1028,6 +1028,8 @@
             <div class="nav-group-label">Workforce &amp; Reports</div>
             <button type="button" class="nav-item" data-route="employees" onclick="navigate('employees')">Employee
                 Directory</button>
+            <button type="button" class="nav-item" data-route="workload" onclick="navigate('workload')">Team
+                Workload</button>
             <button type="button" class="nav-item" data-route="reports" onclick="navigate('reports')">Reports</button>
             <button type="button" class="nav-item" data-route="data-quality" onclick="navigate('data-quality')">Data
                 Quality</button>
@@ -1333,6 +1335,24 @@
                     </div>
                 </section>
 
+                <!-- TEAM WORKLOAD VIEW -->
+                <section id="view_workload" class="view hidden">
+                    <div class="card">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+                            <div>
+                                <div class="breadcrumb">Workforce &amp; Reports / Team Workload</div>
+                                <h1 style="margin: 0 0 4px 0; font-size: 22px;">Team Workload (Allocation)</h1>
+                                <div style="color: var(--text-muted); font-size: 13px;">Active employee allocation across <strong>Active</strong> and <strong>Not planned</strong> projects only (this measures allocation, not productivity).</div>
+                            </div>
+                            <button type="button" class="secondary" onclick="loadWorkloadView()">Refresh</button>
+                        </div>
+                        <div style="font-size:12px;color:var(--text-muted);padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface-alt);margin-bottom:12px;">
+                            Note: No assignment start/end dates exist in the database. <strong>Not Started</strong> and <strong>On Hold</strong> assignments are shown separately under <strong>Upcoming / on hold</strong> and are not added to the current allocation band. These figures can differ from the Executive Command Center summary (which counts all project statuses).
+                        </div>
+                        <div id="workload_body"></div>
+                    </div>
+                </section>
+
                 <!-- REPORTS VIEW -->
                 <section id="view_reports" class="view hidden">
                     <div class="card no-print">
@@ -1593,7 +1613,7 @@
         }
 
         // ===== ROUTING =====
-        const ROUTES = ["executive", "analytics", "portfolio", "projects", "timeline", "risks", "budgets", "expenses", "employees", "reports", "data-quality"];
+        const ROUTES = ["executive", "analytics", "portfolio", "projects", "timeline", "risks", "budgets", "expenses", "employees", "workload", "reports", "data-quality"];
         const ROUTE_TITLES = {
             "executive": "Executive Command Center",
             "analytics": "Workforce Analytics",
@@ -1604,6 +1624,7 @@
             "budgets": "Project Budgets",
             "expenses": "Expense Ledger",
             "employees": "Employee Directory",
+            "workload": "Team Workload",
             "reports": "Reports",
             "data-quality": "Data Quality"
         };
@@ -1632,6 +1653,7 @@
             if (route === "executive") loadExecutiveSummary();
             if (route === "analytics") loadAnalytics();
             if (route === "employees") loadEmployees();
+            if (route === "workload") loadWorkloadView();
             if (route === "projects") loadProjects();
             if (route === "portfolio") loadPortfolioSummary();
             if (route === "timeline") loadTimelineView();
@@ -3362,6 +3384,117 @@
             } catch (err) {
                 body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + "</div>";
             }
+        }
+
+        // ===== TEAM WORKLOAD (ALLOCATION) =====
+        let workloadCache = null;
+        let workloadBandFilter = "";
+
+        function workloadBandBadge(band) {
+            const cls = band === "Overloaded" ? "badge-err"
+                : (band === "Full" ? "badge-warn"
+                : (band === "Partly allocated" ? "badge-ok" : ""));
+            return '<span class="badge ' + cls + '">' + escapeHTML(band) + "</span>";
+        }
+
+        function setWorkloadBandFilter(band) {
+            workloadBandFilter = (workloadBandFilter === band) ? "" : band;
+            const sel = document.getElementById("wl_band_filter");
+            if (sel) sel.value = workloadBandFilter;
+            renderWorkloadTable();
+        }
+
+        async function loadWorkloadView() {
+            const body = document.getElementById("workload_body");
+            if (!body) return;
+            body.innerHTML = skeletonHtml(4);
+            try {
+                const res = await apiRequest(BASE_URL + "/portfolio/workload");
+                const data = await parseApiResponse(res, "Failed to load team workload.");
+                workloadCache = data;
+                if (!data.workload_available) {
+                    body.innerHTML = '<div class="empty-state">Project assignments are not available on this database.</div>';
+                    return;
+                }
+                const s = data.summary || {};
+                const emps = data.employees || [];
+                if (!emps.length) {
+                    body.innerHTML = '<div class="empty-state">No active employees found.</div>';
+                    return;
+                }
+                const depts = Array.from(new Set(emps.map(e => e.department).filter(Boolean))).sort();
+                let html = '<div class="kpi-grid" style="margin-bottom:14px;">' + [
+                    ["Overloaded (>100%)", s.overloaded_count ?? 0, "Overloaded"],
+                    ["Full (100%)", s.full_count ?? 0, "Full"],
+                    ["Partly allocated (1–99%)", s.partly_allocated_count ?? 0, "Partly allocated"],
+                    ["Free (0%)", s.free_count ?? 0, "Free"],
+                    ["Not reported", s.not_reported_count ?? 0, "Not reported"]
+                ].map(([lbl, val, b]) =>
+                    '<button type="button" class="kpi-card" style="text-align:left;cursor:pointer;background:var(--surface);border:1px solid var(--border);font:inherit;color:inherit;" onclick="setWorkloadBandFilter(\'' + b + '\')">' +
+                    '<div class="kpi-label">' + escapeHTML(lbl) + '</div><div class="kpi-value">' + escapeHTML(val) + "</div></button>"
+                ).join("") + "</div>";
+
+                html += '<div class="toolbar no-print">' +
+                    '<div><label for="wl_search">Search</label><input type="text" id="wl_search" placeholder="Name or department..." oninput="renderWorkloadTable()"></div>' +
+                    '<div><label for="wl_dept_filter">Department</label><select id="wl_dept_filter" onchange="renderWorkloadTable()"><option value="">All</option>' +
+                    depts.map(d => '<option value="' + escapeHTML(d) + '">' + escapeHTML(d) + "</option>").join("") + "</select></div>" +
+                    '<div><label for="wl_band_filter">Band</label><select id="wl_band_filter" onchange="workloadBandFilter=this.value;renderWorkloadTable()">' +
+                    '<option value="">All</option>' +
+                    ["Overloaded", "Full", "Partly allocated", "Free", "Not reported"].map(b => '<option value="' + b + '">' + b + "</option>").join("") +
+                    "</select></div></div>" +
+                    '<div id="wl_table_container"></div>';
+
+                body.innerHTML = html;
+                renderWorkloadTable();
+            } catch (err) {
+                body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + ' <button type="button" onclick="loadWorkloadView()">Retry</button></div>';
+            }
+        }
+
+        function renderWorkloadTable() {
+            const container = document.getElementById("wl_table_container");
+            if (!container || !workloadCache) return;
+            const q = (document.getElementById("wl_search") ? document.getElementById("wl_search").value : "").trim().toLowerCase();
+            const dept = document.getElementById("wl_dept_filter") ? document.getElementById("wl_dept_filter").value : "";
+            const band = document.getElementById("wl_band_filter") ? document.getElementById("wl_band_filter").value : "";
+
+            const rows = (workloadCache.employees || []).filter(e => {
+                if (dept && e.department !== dept) return false;
+                if (band && e.band !== band) return false;
+                if (q && !String(e.name || "").toLowerCase().includes(q) && !String(e.department || "").toLowerCase().includes(q)) return false;
+                return true;
+            });
+
+            if (!rows.length) {
+                container.innerHTML = '<div class="empty-state">No employees match the current filters.</div>';
+                return;
+            }
+
+            let html = '<div class="table-wrap"><table><thead><tr><th>Employee</th><th>Department</th><th>Current Allocation</th><th>Band</th><th>Upcoming / on hold</th><th>Assignments</th></tr></thead><tbody>';
+            rows.forEach(e => {
+                const curPct = e.total_allocation_pct;
+                const curStr = curPct !== null ? curPct + "%" : "Not reported";
+                const barW = curPct !== null ? Math.min(100, Math.max(0, curPct)) : 0;
+                const barColor = e.band === "Overloaded" ? "var(--danger)" : (e.band === "Full" ? "var(--warning)" : "var(--primary)");
+                const upcPct = e.upcoming_or_on_hold_pct;
+                const upcStr = upcPct === null ? "Not reported" : (upcPct > 0 ? upcPct + "%" : "0%");
+
+                const curLinks = (e.assignments || []).map(a =>
+                    '<div><button type="button" class="link-btn" onclick="loadProjectDetails(' + Number(a.proj_id) + ',\'overview\')">' + escapeHTML(a.proj_name) + "</button> (" + escapeHTML(a.allocation_pct !== null ? a.allocation_pct + "%" : "Not reported") + ")</div>"
+                ).join("");
+                const upcLinks = (e.upcoming_assignments || []).map(a =>
+                    '<div style="color:var(--text-muted);font-size:11px;"><button type="button" class="link-btn" onclick="loadProjectDetails(' + Number(a.proj_id) + ',\'overview\')">' + escapeHTML(a.proj_name) + "</button> [" + escapeHTML(a.project_status) + "] (" + escapeHTML(a.allocation_pct !== null ? a.allocation_pct + "%" : "Not reported") + ")</div>"
+                ).join("");
+
+                html += "<tr><td><strong>" + escapeHTML(e.name) + "</strong></td>" +
+                    "<td>" + escapeHTML(e.department || "-") + "</td>" +
+                    '<td style="min-width:120px;"><div style="font-size:12px;">' + escapeHTML(curStr) + '</div><div class="prog-track" style="height:6px;"><div class="prog-fill" style="background:' + barColor + ";width:" + barW + '%;"></div></div></td>' +
+                    "<td>" + workloadBandBadge(e.band) + "</td>" +
+                    "<td>" + escapeHTML(upcStr) + "</td>" +
+                    "<td>" + (curLinks || upcLinks ? (curLinks + upcLinks) : '<span style="color:var(--text-muted);font-size:12px;">None</span>') + "</td></tr>";
+            });
+            html += "</tbody></table></div>";
+            container.innerHTML = html;
         }
 
         // ===== RISK HEATMAP =====

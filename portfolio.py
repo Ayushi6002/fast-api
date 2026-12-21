@@ -1109,6 +1109,125 @@ def build_router(get_current_user: Callable, get_connection: Callable) -> APIRou
         finally:
             conn.close()
 
+    @router.get("/workload")
+    def get_team_workload(_user: dict = Depends(require_management)):
+        conn = get_connection()
+        try:
+            conn.read_only = True
+            with conn.cursor() as cur:
+                cur.execute("SELECT to_regclass('public.project_assignments') IS NOT NULL")
+                if not cur.fetchone()[0]:
+                    return {
+                        "workload_available": False,
+                        "date_filtering_supported": False,
+                        "counted_project_statuses": ["Active", "Not planned"],
+                        "upcoming_statuses": ["Not Started", "On Hold"],
+                        "summary": None,
+                        "employees": [],
+                    }
+
+                cur.execute(
+                    """
+                    SELECT id, name, department
+                    FROM employees
+                    WHERE is_active IS TRUE
+                    ORDER BY name, id
+                    """
+                )
+                emp_rows = cur.fetchall()
+
+                cur.execute(
+                    """
+                    SELECT pa.employee_id, pa.proj_id, p.proj_name, pa.role,
+                           pa.allocation_pct, COALESCE(pl.status, 'Not planned') AS project_status
+                    FROM project_assignments pa
+                    JOIN employees e ON e.id = pa.employee_id AND e.is_active IS TRUE
+                    JOIN project p ON p.proj_id = pa.proj_id
+                    LEFT JOIN project_plans pl ON pl.proj_id = pa.proj_id
+                    ORDER BY p.proj_name, pa.id
+                    """
+                )
+                asg_rows = cur.fetchall()
+        finally:
+            conn.close()
+
+        asg_by_emp: dict[int, list[dict]] = {}
+        for emp_id, proj_id, proj_name, role, alloc_pct, proj_status in asg_rows:
+            asg_by_emp.setdefault(emp_id, []).append(
+                {
+                    "proj_id": proj_id,
+                    "proj_name": proj_name,
+                    "role": role,
+                    "allocation_pct": alloc_pct,
+                    "project_status": proj_status,
+                }
+            )
+
+        current_statuses = {"Active", "Not planned"}
+        upcoming_statuses = {"Not Started", "On Hold"}
+
+        summary = {
+            "active_employees": len(emp_rows),
+            "free_count": 0,
+            "partly_allocated_count": 0,
+            "full_count": 0,
+            "overloaded_count": 0,
+            "not_reported_count": 0,
+        }
+        employees_out = []
+
+        for emp_id, name, department in emp_rows:
+            items = asg_by_emp.get(emp_id, [])
+            cur_items = [x for x in items if x["project_status"] in current_statuses]
+            upc_items = [x for x in items if x["project_status"] in upcoming_statuses]
+
+            has_null_cur = any(x["allocation_pct"] is None for x in cur_items)
+            if has_null_cur:
+                total_alloc = None
+                band = "Not reported"
+                summary["not_reported_count"] += 1
+            else:
+                total_alloc = sum(x["allocation_pct"] for x in cur_items)
+                if total_alloc == 0:
+                    band = "Free"
+                    summary["free_count"] += 1
+                elif total_alloc < 100:
+                    band = "Partly allocated"
+                    summary["partly_allocated_count"] += 1
+                elif total_alloc == 100:
+                    band = "Full"
+                    summary["full_count"] += 1
+                else:
+                    band = "Overloaded"
+                    summary["overloaded_count"] += 1
+
+            has_null_upc = any(x["allocation_pct"] is None for x in upc_items)
+            upcoming_alloc = None if has_null_upc else sum(x["allocation_pct"] for x in upc_items)
+
+            employees_out.append(
+                {
+                    "employee_id": emp_id,
+                    "name": name,
+                    "department": department,
+                    "total_allocation_pct": total_alloc,
+                    "upcoming_or_on_hold_pct": upcoming_alloc,
+                    "band": band,
+                    "assignment_count": len(cur_items),
+                    "upcoming_assignment_count": len(upc_items),
+                    "assignments": cur_items,
+                    "upcoming_assignments": upc_items,
+                }
+            )
+
+        return {
+            "workload_available": True,
+            "date_filtering_supported": False,
+            "counted_project_statuses": ["Active", "Not planned"],
+            "upcoming_statuses": ["Not Started", "On Hold"],
+            "summary": summary,
+            "employees": employees_out,
+        }
+
     @router.get("/risks")
     def list_risks(_user: dict = Depends(require_management)):
         conn = get_connection()
