@@ -176,6 +176,16 @@
             cursor: pointer;
         }
 
+        [data-theme="dark"] .link-btn {
+            background: none;
+            color: var(--primary);
+        }
+
+        [data-theme="dark"] .link-btn:hover:not(:disabled) {
+            background: none;
+            color: var(--primary-hover);
+        }
+
         /* App Shell */
         .app-shell {
             display: flex;
@@ -1754,6 +1764,66 @@
             return d.getFullYear() + "-" + m + "-" + day;
         }
 
+        let showAllExecAlerts = false;
+        let execAlertsCache = [];
+
+        function renderBudgetVsActualChartHtml(budgetRaw, actualRaw, isOverBudget) {
+            const hasBudget = budgetRaw !== null && budgetRaw !== undefined;
+            const hasActual = actualRaw !== null && actualRaw !== undefined;
+            if (!hasBudget && !hasActual) {
+                return '<div class="empty-state">Budget and actual spend not reported yet.</div>';
+            }
+            const bVal = hasBudget ? Math.max(0, Number(budgetRaw)) : 0;
+            const aVal = hasActual ? Math.max(0, Number(actualRaw)) : 0;
+            const maxVal = Math.max(bVal, aVal, 1);
+            const bPct = hasBudget ? Math.max(1, (bVal / maxVal) * 100) : 0;
+            const aPct = hasActual ? Math.max(1, (aVal / maxVal) * 100) : 0;
+            const actualColor = isOverBudget ? "var(--danger)" : "var(--primary)";
+            const budgetLabel = hasBudget ? fmtInrDisplay(budgetRaw) : "Not configured";
+            const actualLabel = hasActual ? fmtInrDisplay(actualRaw) : "Not reported";
+            return '<div style="display:flex;flex-direction:column;gap:12px;font-size:13px;">' +
+                '<div><div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;">' +
+                '<span style="color:var(--text);">Approved Budget</span><strong>' + escapeHTML(budgetLabel) + "</strong></div>" +
+                '<div class="prog-track" style="height:14px;"><div class="prog-fill" style="background:#64748b;width:' + bPct.toFixed(1) + '%;"></div></div></div>' +
+                '<div><div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;">' +
+                '<span style="color:var(--text);">Actual Cost' + (isOverBudget ? ' <span class="badge badge-err">Over budget</span>' : "") + "</span><strong>" + escapeHTML(actualLabel) + "</strong></div>" +
+                '<div class="prog-track" style="height:14px;"><div class="prog-fill" style="background:' + actualColor + ";width:" + aPct.toFixed(1) + '%;"></div></div></div></div>';
+        }
+
+        function renderExecutiveAlertsCard() {
+            const container = document.getElementById("exec_alerts_card");
+            if (!container) return;
+            const alerts = execAlertsCache || [];
+            let html = '<h3 style="margin-top:0;">Needs Management Attention (' + escapeHTML(alerts.length) + ")</h3>";
+            if (!alerts.length) {
+                html += '<div class="empty-state">No active alerts for this date.</div>';
+                container.innerHTML = html;
+                return;
+            }
+            const visible = showAllExecAlerts ? alerts : alerts.slice(0, 5);
+            html += '<div class="table-wrap"><table><thead><tr><th>Severity</th><th>Project</th><th>Reason</th><th>Metric</th><th>Recommended Action</th><th>Open</th></tr></thead><tbody>';
+            visible.forEach(a => {
+                const sevCls = a.severity === "Critical" ? "badge-err" : (a.severity === "High" || a.severity === "Medium" ? "badge-warn" : "");
+                const actionCell = a.link_type === "project"
+                    ? '<button type="button" class="secondary" onclick="loadProjectDetails(' + Number(a.proj_id) + ',\'overview\')">Open</button>'
+                    : '<span style="color:var(--text-muted);font-size:12px;">No plan</span>';
+                html += '<tr><td><span class="badge ' + sevCls + '">' + escapeHTML(a.severity) + "</span></td><td><strong>" +
+                    escapeHTML(a.proj_name) + "</strong></td><td>" + escapeHTML(a.reason) + "</td><td>" +
+                    escapeHTML(a.metric) + "</td><td>" + escapeHTML(a.recommended_action) + "</td><td>" + actionCell + "</td></tr>";
+            });
+            html += "</tbody></table></div>";
+            if (alerts.length > 5) {
+                html += '<div style="margin-top:10px;"><button type="button" class="secondary" onclick="toggleExecAlerts()">' +
+                    (showAllExecAlerts ? "Show top 5" : "Show all (" + alerts.length + ")") + "</button></div>";
+            }
+            container.innerHTML = html;
+        }
+
+        function toggleExecAlerts() {
+            showAllExecAlerts = !showAllExecAlerts;
+            renderExecutiveAlertsCard();
+        }
+
         function resetExecutiveAsOfToday() {
             const asOfInput = document.getElementById("exec_as_of");
             if (asOfInput) asOfInput.value = todayIsoLocal();
@@ -1870,51 +1940,23 @@
                     '<div class="kpi-label">' + escapeHTML(lbl) + '</div><div class="kpi-value">' + escapeHTML(val) + "</div></button>"
                 ).join("") + "</div>";
 
-                // 2) Needs Management Attention
-                html += '<div class="card" style="margin-top:14px;border-left:4px solid var(--warning);">' +
-                    '<h3 style="margin-top:0;">Needs Management Attention (' + escapeHTML(alerts.length) + ")</h3>";
-                if (!alerts.length) {
-                    html += '<div class="empty-state">No active alerts as of ' + escapeHTML(data.as_of) + ".</div>";
-                } else {
-                    html += '<div class="table-wrap"><table><thead><tr><th>Severity</th><th>Project</th><th>Reason</th><th>Metric</th><th>Recommended Action</th><th>Open</th></tr></thead><tbody>';
-                    alerts.slice(0, 15).forEach(a => {
-                        const sevCls = a.severity === "Critical" ? "badge-err" : (a.severity === "High" || a.severity === "Medium" ? "badge-warn" : "");
-                        const actionCell = a.link_type === "project"
-                            ? '<button type="button" class="secondary" onclick="loadProjectDetails(' + Number(a.proj_id) + ',\'overview\')">Open</button>'
-                            : '<span style="color:var(--text-muted);font-size:12px;">No plan</span>';
-                        html += '<tr><td><span class="badge ' + sevCls + '">' + escapeHTML(a.severity) + "</span></td><td><strong>" +
-                            escapeHTML(a.proj_name) + "</strong></td><td>" + escapeHTML(a.reason) + "</td><td>" +
-                            escapeHTML(a.metric) + "</td><td>" + escapeHTML(a.recommended_action) + "</td><td>" + actionCell + "</td></tr>";
-                    });
-                    html += "</tbody></table></div>";
-                }
-                html += "</div>";
-
-                // 3) Executive Insights
-                html += '<div class="card" style="margin-top:14px;"><h3 style="margin-top:0;">Executive Insights</h3>' +
-                    '<ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.6;">' +
-                    insights.map(i => "<li>" + escapeHTML(i.statement) + "</li>").join("") +
-                    "</ul></div>";
-
-                // 4) Health Donut + 5) Budget vs Actual & Deadlines Due
-                const budgetChartItems = [
-                    { label: "Approved Budget", value: Number(fin.total_approved_budget || 0) },
-                    { label: "Actual Spend", value: Number(fin.total_actual_expenditure || 0) }
-                ];
+                // 2) Health Donut + Budget vs Actual chart
                 const donutSummary = (counts["Delayed"] > 0 ? counts["Delayed"] + " project(s) are delayed. " : "") +
                     (counts["At Risk"] > 0 ? counts["At Risk"] + " at risk. " : "") +
                     counts["On Track"] + " on track out of " + co.total_projects + " projects.";
+                const execOverBudget = fin.total_approved_budget !== null && fin.total_actual_expenditure !== null &&
+                    Number(fin.total_actual_expenditure) > Number(fin.total_approved_budget);
                 html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px;">';
                 html += '<div class="card"><h3 style="margin-top:0;">Project Health</h3><p class="plain-lead">' + escapeHTML(donutSummary) + "</p>" + renderHealthDonutSvg(counts, co.total_projects) + "</div>";
                 html += '<div class="card"><h3 style="margin-top:0;">Budget vs Actual Spend</h3>' +
-                    renderBarChartSvg(budgetChartItems, "label", "value", "#1f5f8b", "Budget vs Actual Spend") +
-                    '<p style="font-size:12px;color:var(--text-muted);margin:8px 0 0 0;">Configured: ' + escapeHTML(fin.configured_budget_project_count) +
+                    renderBudgetVsActualChartHtml(fin.total_approved_budget, fin.total_actual_expenditure, execOverBudget) +
+                    '<p style="font-size:12px;color:var(--text-muted);margin:10px 0 0 0;">Configured: ' + escapeHTML(fin.configured_budget_project_count) +
                     " | Not configured: " + escapeHTML(fin.not_configured_budget_project_count) +
                     " | Not reported: " + escapeHTML(fin.cost_tracking_not_started_count) +
                     " | Confirmed ₹0: " + escapeHTML(fin.confirmed_zero_spend_count) + "</p></div>";
                 html += "</div>";
 
-                // Visual Project Cards with Search + Health Filter
+                // 3) Visual Project Cards with Search + Health Filter
                 const healthFilterOpts = Object.keys(HEALTH_COLORS).map(h =>
                     '<option value="' + escapeHTML(h) + '">' + escapeHTML(healthLabel(h)) + "</option>"
                 ).join("");
@@ -1926,6 +1968,17 @@
                     '<div><label for="exec_proj_health_filter">Health</label><select id="exec_proj_health_filter" onchange="renderExecutiveProjectCards()"><option value="">All</option>' + healthFilterOpts + "</select></div>" +
                     "</div></div>" +
                     '<div id="exec_project_cards"></div></div>';
+
+                // 4) Needs Management Attention (top 5 + Show all)
+                execAlertsCache = alerts;
+                showAllExecAlerts = false;
+                html += '<div id="exec_alerts_card" class="card" style="margin-top:14px;border-left:4px solid var(--warning);"></div>';
+
+                // 5) Executive Insights
+                html += '<div class="card" style="margin-top:14px;"><h3 style="margin-top:0;">Executive Insights</h3>' +
+                    '<ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.6;">' +
+                    insights.map(i => "<li>" + escapeHTML(i.statement) + "</li>").join("") +
+                    "</ul></div>";
 
                 // Deadlines due in 7/15/30 days + 6) Workforce panel
                 html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px;">';
@@ -1954,6 +2007,7 @@
 
                 body.innerHTML = html;
                 renderExecutiveProjectCards();
+                renderExecutiveAlertsCard();
             } catch (err) {
                 const dbh = await loadDbHealthFooter();
                 let msg = err.message;
@@ -2051,6 +2105,7 @@
                 }
                 body.innerHTML = html;
                 renderExecutiveProjectCards();
+                renderExecutiveAlertsCard();
             } catch (err) {
                 body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + ' <button type="button" onclick="loadAnalytics()">Retry</button></div>';
             }
@@ -2081,6 +2136,7 @@
                     : '<div class="empty-state">No data quality issues detected.</div>';
                 body.innerHTML = html;
                 renderExecutiveProjectCards();
+                renderExecutiveAlertsCard();
             } catch (err) {
                 body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + ' <button type="button" onclick="loadDataQuality()">Retry</button></div>';
             }
@@ -2626,17 +2682,10 @@
                         '<div class="prog-track"><div class="prog-fill" style="background:var(--success);width:' + Math.max(0, Math.min(100, apVal || 0)) + '%;"></div></div></div>';
 
                     // Budget vs Actual Cost
-                    const bItems = [];
-                    if (b.bac !== null) bItems.push({ label: "Approved Budget", value: Number(b.bac) });
-                    if (b.actual_cost !== null) bItems.push({ label: "Actual Cost", value: Number(b.actual_cost) });
                     ovHtml += '<div class="card" style="margin-top:12px;"><h3 style="margin-top:0;">Budget vs Actual Cost</h3>' +
                         (costSent ? '<p class="plain-lead">' + escapeHTML(costSent) + "</p>" : "") +
-                        (bItems.length
-                            ? renderBarChartSvg(bItems, "label", "value", b.is_over_budget ? "#b91c1c" : "#1f5f8b", "Budget vs Actual Cost")
-                            : '<div class="empty-state">Budget or cost not reported yet.</div>') +
-                        '<div style="font-size:12px;color:var(--text-muted);margin-top:6px;">Approved: ' + escapeHTML(b.bac !== null ? fmtInrDisplay(b.bac) : "Not configured") +
-                        " | Actual: " + escapeHTML(b.actual_cost !== null ? fmtInrDisplay(b.actual_cost) : "Not reported") +
-                        " | Remaining: " + escapeHTML(b.remaining_budget !== null ? fmtInrDisplay(b.remaining_budget) : "Not reported") + "</div></div>";
+                        renderBudgetVsActualChartHtml(b.bac, b.actual_cost, Boolean(b.is_over_budget)) +
+                        '<div style="font-size:12px;color:var(--text-muted);margin-top:8px;">Remaining: ' + escapeHTML(b.remaining_budget !== null ? fmtInrDisplay(b.remaining_budget) : "Not reported") + "</div></div>";
 
                     // Single-project Milestone Timeline (uses same as_of date)
                     ovHtml += '<div class="card" style="margin-top:12px;"><h3 style="margin-top:0;">Milestone Timeline (As of ' + escapeHTML(asOf) + ")</h3>" +
@@ -2858,6 +2907,7 @@
                 html += "</tbody></table></div>";
                 body.innerHTML = html;
                 renderExecutiveProjectCards();
+                renderExecutiveAlertsCard();
             } catch (err) {
                 body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + "</div>";
             }
@@ -3101,6 +3151,7 @@
                 html += "</div></div>";
                 body.innerHTML = html;
                 renderExecutiveProjectCards();
+                renderExecutiveAlertsCard();
             } catch (err) {
                 body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + "</div>";
             }
