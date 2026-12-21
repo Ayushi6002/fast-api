@@ -126,6 +126,26 @@ def home():
     return FileResponse("employee_ui.html")
 
 
+@app.get("/health/db")
+def db_health(current_user: dict = Depends(get_current_user)):
+    """Safe diagnostic returning active database name and portfolio schema readiness."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        conn.read_only = True
+        cursor.execute(
+            "SELECT current_database(), to_regclass('public.project_plans') IS NOT NULL"
+        )
+        row = cursor.fetchone()
+        return {
+            "database": row[0],
+            "portfolio_schema_ready": bool(row[1]),
+        }
+    finally:
+        cursor.close()
+        conn.close()
+
+
 
 # ==================================================
 # GET DEACTIVATED EMPLOYEES

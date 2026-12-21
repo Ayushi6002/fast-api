@@ -196,6 +196,107 @@
             margin-bottom: 6px;
         }
 
+        .nav-group-label {
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-muted);
+            padding: 10px 12px 2px 12px;
+        }
+
+        .breadcrumb {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-bottom: 10px;
+        }
+
+        .ws-tabs {
+            display: flex;
+            gap: 6px;
+            border-bottom: 1px solid var(--border);
+            margin: 12px 0 16px 0;
+            flex-wrap: wrap;
+        }
+
+        .ws-tab {
+            background: transparent;
+            color: var(--text-muted);
+            border: none;
+            border-bottom: 2px solid transparent;
+            border-radius: 0;
+            padding: 8px 14px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        [data-theme="dark"] .ws-tab {
+            color: var(--text-muted);
+        }
+
+        .ws-tab.active {
+            color: var(--primary);
+            border-bottom-color: var(--primary);
+            background: transparent;
+        }
+
+        .prog-track {
+            background: var(--border);
+            border-radius: 4px;
+            height: 10px;
+            overflow: hidden;
+            width: 100%;
+        }
+
+        .prog-fill {
+            height: 100%;
+            border-radius: 4px;
+        }
+
+        .gantt-row {
+            display: grid;
+            grid-template-columns: 200px 1fr 70px;
+            gap: 10px;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid var(--border);
+            font-size: 12px;
+        }
+
+        .gantt-track {
+            position: relative;
+            height: 20px;
+            background: var(--surface-alt);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .gantt-bar {
+            position: absolute;
+            top: 2px;
+            height: 14px;
+            border-radius: 3px;
+            background: var(--primary);
+            opacity: 0.35;
+        }
+
+        .gantt-fill {
+            position: absolute;
+            top: 2px;
+            height: 14px;
+            border-radius: 3px;
+            background: var(--primary);
+        }
+
+        .gantt-fill.done { background: var(--success); }
+        .gantt-fill.blocked { background: var(--danger); }
+        .gantt-fill.overdue { background: var(--warning); }
+
+        @media (max-width: 700px) {
+            .gantt-row { grid-template-columns: 1fr; gap: 4px; }
+        }
+
         .nav-item {
             text-align: left;
             background: transparent;
@@ -533,11 +634,18 @@
     <!-- APP SHELL -->
     <div id="app_shell" class="app-shell hidden">
         <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
-            <div class="brand">Workforce Analytics</div>
-            <button type="button" class="nav-item" data-route="analytics" onclick="navigate('analytics')">Analytics</button>
-            <button type="button" class="nav-item" data-route="employees" onclick="navigate('employees')">Employees</button>
-            <button type="button" class="nav-item" data-route="projects" onclick="navigate('projects')">Projects</button>
-            <button type="button" class="nav-item" data-route="portfolio" onclick="navigate('portfolio')">Portfolio</button>
+            <div class="brand">Workforce &amp; Portfolio</div>
+            <div class="nav-group-label">Overview</div>
+            <button type="button" class="nav-item" data-route="analytics" onclick="navigate('analytics')">Executive Dashboard</button>
+            <button type="button" class="nav-item" data-route="portfolio" onclick="navigate('portfolio')">Portfolio Overview</button>
+            <div class="nav-group-label">Project Management</div>
+            <button type="button" class="nav-item" data-route="projects" onclick="navigate('projects')">All Projects</button>
+            <button type="button" class="nav-item" data-route="timeline" onclick="navigate('timeline')">Milestones &amp; Timeline</button>
+            <div class="nav-group-label">Financial Management</div>
+            <button type="button" class="nav-item" data-route="budgets" onclick="navigate('budgets')">Project Budgets</button>
+            <button type="button" class="nav-item" data-route="expenses" onclick="navigate('expenses')">Expense Ledger</button>
+            <div class="nav-group-label">Workforce &amp; Reports</div>
+            <button type="button" class="nav-item" data-route="employees" onclick="navigate('employees')">Employee Directory</button>
             <button type="button" class="nav-item" data-route="reports" onclick="navigate('reports')">Reports</button>
             <button type="button" class="nav-item" data-route="data-quality" onclick="navigate('data-quality')">Data Quality</button>
         </aside>
@@ -645,14 +753,20 @@
                     </div>
                 </section>
 
-                <!-- PORTFOLIO VIEW -->
+                <!-- PORTFOLIO OVERVIEW VIEW -->
                 <section id="view_portfolio" class="view hidden">
-                    <div class="card">
-                        <div style="margin-bottom: 14px;">
-                            <h1 style="margin: 0 0 4px 0; font-size: 22px;">Project Portfolio &amp; Financials</h1>
-                            <div style="color: var(--text-muted); font-size: 13px;">Approved budgets, manually recorded actual expenses, and cost-tracking status</div>
+                    <div id="portfolio_list_panel" class="card">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                            <div>
+                                <div class="breadcrumb">Overview / Portfolio Overview</div>
+                                <h1 style="margin: 0 0 4px 0; font-size: 22px;">Portfolio Overview</h1>
+                                <div style="color: var(--text-muted); font-size: 13px;">Approved budgets, actual expenditure, delivery status, and projects requiring attention</div>
+                            </div>
+                            <button type="button" class="secondary" onclick="loadPortfolioSummary()">Refresh</button>
                         </div>
                         <div id="portfolio_overview"></div>
+                        <div id="portfolio_charts" class="chart-grid"></div>
+                        <div id="portfolio_attention"></div>
                         <div class="toolbar no-print" style="margin-top: 12px;">
                             <div>
                                 <label for="pf_search">Search</label>
@@ -670,13 +784,98 @@
                                     <option value="Not planned">Not planned</option>
                                 </select>
                             </div>
-                            <div style="flex: 0 0 auto;">
-                                <button type="button" class="secondary" onclick="loadPortfolio()">Refresh</button>
+                            <div>
+                                <label for="pf_sort">Sort By</label>
+                                <select id="pf_sort" onchange="renderPortfolioTable()">
+                                    <option value="proj_name">Name</option>
+                                    <option value="bac_desc">Budget (High → Low)</option>
+                                    <option value="ac_desc">Actual Spend (High → Low)</option>
+                                    <option value="util_desc">Utilization (High → Low)</option>
+                                    <option value="deadline">Deadline</option>
+                                </select>
                             </div>
                         </div>
                         <div id="portfolio_table"></div>
                     </div>
                     <div id="portfolio_detail_card" class="card hidden"></div>
+                </section>
+
+                <!-- PROJECT BUDGETS VIEW -->
+                <section id="view_budgets" class="view hidden">
+                    <div class="card">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                            <div>
+                                <div class="breadcrumb">Financial Management / Project Budgets</div>
+                                <h1 style="margin: 0 0 4px 0; font-size: 22px;">Project Budgets</h1>
+                                <div style="color: var(--text-muted); font-size: 13px;">Approved budget (BAC) vs actual expenditure across all projects</div>
+                            </div>
+                            <button type="button" class="secondary" onclick="loadBudgetsView()">Refresh</button>
+                        </div>
+                        <div id="budgets_body"></div>
+                    </div>
+                </section>
+
+                <!-- EXPENSE LEDGER VIEW -->
+                <section id="view_expenses" class="view hidden">
+                    <div class="card">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                            <div>
+                                <div class="breadcrumb">Financial Management / Expense Ledger</div>
+                                <h1 style="margin: 0 0 4px 0; font-size: 22px;">Expense Ledger</h1>
+                                <div style="color: var(--text-muted); font-size: 13px;">Cross-project manual management-recorded expenses (not accounting-approved)</div>
+                            </div>
+                            <button type="button" class="secondary" onclick="loadExpenseLedger()">Refresh</button>
+                        </div>
+                        <div class="toolbar no-print">
+                            <div>
+                                <label for="el_project">Project</label>
+                                <select id="el_project" onchange="renderExpenseLedger()"><option value="">All Planned Projects</option></select>
+                            </div>
+                            <div>
+                                <label for="el_category">Category</label>
+                                <select id="el_category" onchange="renderExpenseLedger()">
+                                    <option value="">All</option>
+                                    <option value="Cloud &amp; Infrastructure">Cloud &amp; Infrastructure</option>
+                                    <option value="Software &amp; Licenses">Software &amp; Licenses</option>
+                                    <option value="Hardware">Hardware</option>
+                                    <option value="External Services">External Services</option>
+                                    <option value="Travel &amp; Operations">Travel &amp; Operations</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="el_from">From Date</label>
+                                <input type="date" id="el_from" onchange="renderExpenseLedger()">
+                            </div>
+                            <div>
+                                <label for="el_to">To Date</label>
+                                <input type="date" id="el_to" onchange="renderExpenseLedger()">
+                            </div>
+                            <div>
+                                <label for="el_history">Status</label>
+                                <select id="el_history" onchange="loadExpenseLedger()">
+                                    <option value="active">Active only</option>
+                                    <option value="all">Include deleted history</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="expense_ledger_body"></div>
+                    </div>
+                </section>
+
+                <!-- MILESTONES & TIMELINE VIEW -->
+                <section id="view_timeline" class="view hidden">
+                    <div class="card">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                            <div>
+                                <div class="breadcrumb">Project Management / Milestones &amp; Timeline</div>
+                                <h1 style="margin: 0 0 4px 0; font-size: 22px;">Milestones &amp; Timeline</h1>
+                                <div style="color: var(--text-muted); font-size: 13px;">Live Gantt timeline generated from real project milestone records</div>
+                            </div>
+                            <button type="button" class="secondary" onclick="loadTimelineView()">Refresh</button>
+                        </div>
+                        <div id="timeline_body"></div>
+                    </div>
                 </section>
 
                 <!-- REPORTS VIEW -->
@@ -819,6 +1018,30 @@
             return String(result.detail);
         }
 
+        async function parseApiResponse(res, fallback) {
+            const contentType = (res.headers.get("content-type") || "").toLowerCase();
+            const isJson = contentType.includes("application/json");
+            if (!res.ok) {
+                let msg = fallback + " (HTTP " + res.status + ")";
+                if (isJson) {
+                    try {
+                        const errData = await res.json();
+                        msg = extractApiError(errData, msg);
+                    } catch (e) {}
+                } else {
+                    try {
+                        const txt = (await res.text()).trim();
+                        if (txt) msg = txt.slice(0, 200) + " (HTTP " + res.status + ")";
+                    } catch (e) {}
+                }
+                throw new Error(msg);
+            }
+            if (!isJson) {
+                throw new Error(fallback + " (unexpected non-JSON response, HTTP " + res.status + ")");
+            }
+            return await res.json();
+        }
+
         async function apiRequest(url, options = {}) {
             const headers = Object.assign({}, options.headers || {});
             if (accessToken) headers["Authorization"] = "Bearer " + accessToken;
@@ -889,8 +1112,7 @@
                     headers: { "Content-Type": "application/x-www-form-urlencoded" },
                     body
                 });
-                const data = await res.json();
-                if (!res.ok) throw new Error(extractApiError(data, "Login failed."));
+                const data = await parseApiResponse(res, "Login failed.");
                 accessToken = data.access_token;
                 sessionStorage.setItem("access_token", accessToken);
                 await checkExistingSession();
@@ -919,8 +1141,7 @@
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ username: u, email: em, password: p })
                 });
-                const data = await res.json();
-                if (!res.ok) throw new Error(extractApiError(data, "Registration failed."));
+                const data = await parseApiResponse(res, "Registration failed.");
                 showToast("Account created. Please sign in.");
                 toggleAuthMode(false);
             } catch (err) {
@@ -938,12 +1159,15 @@
         }
 
         // ===== ROUTING =====
-        const ROUTES = ["analytics", "employees", "projects", "portfolio", "reports", "data-quality"];
+        const ROUTES = ["analytics", "portfolio", "projects", "timeline", "budgets", "expenses", "employees", "reports", "data-quality"];
         const ROUTE_TITLES = {
-            "analytics": "Analytics",
-            "employees": "Employees",
-            "projects": "Projects",
-            "portfolio": "Project Portfolio",
+            "analytics": "Executive Dashboard",
+            "portfolio": "Portfolio Overview",
+            "projects": "All Projects",
+            "timeline": "Milestones & Timeline",
+            "budgets": "Project Budgets",
+            "expenses": "Expense Ledger",
+            "employees": "Employee Directory",
             "reports": "Reports",
             "data-quality": "Data Quality"
         };
@@ -972,7 +1196,10 @@
             if (route === "analytics") loadAnalytics();
             if (route === "employees") loadEmployees();
             if (route === "projects") loadProjects();
-            if (route === "portfolio") loadPortfolio();
+            if (route === "portfolio") loadPortfolioSummary();
+            if (route === "timeline") loadTimelineView();
+            if (route === "budgets") loadBudgetsView();
+            if (route === "expenses") loadExpenseLedger();
             if (route === "data-quality") loadDataQuality();
         }
 
@@ -1011,9 +1238,7 @@
                 ? "/analytics/department/" + encodeURIComponent(deptName) + "?overload_threshold=" + t
                 : "/analytics/summary?overload_threshold=" + t;
             const res = await apiRequest(BASE_URL + path);
-            const data = await res.json();
-            if (!res.ok) throw new Error(extractApiError(data, "Failed to load analytics."));
-            return data;
+            return await parseApiResponse(res, "Failed to load analytics.");
         }
 
         async function loadAnalytics(deptName = "") {
@@ -1112,14 +1337,32 @@
                     apiRequest(BASE_URL + "/employees"),
                     apiRequest(BASE_URL + "/employees/deactivated")
                 ]);
-                const dAct = await resAct.json();
-                const dDeact = await resDeact.json();
-                if (!resAct.ok) throw new Error(extractApiError(dAct, "Failed to load employees."));
-                const activeRows = (dAct.employees || []).map(r => ({ id: r[0], name: r[1], department: r[2], salary: r[3], is_active: true }));
-                const deactRows = (dDeact.deactivated_employees || []).map(r => ({ id: r[0], name: r[1], department: r[2], salary: r[3], is_active: false }));
-                empList = activeRows.concat(deactRows);
+                const dAct = await parseApiResponse(resAct, "Failed to load employees.");
+                const dDeact = await parseApiResponse(resDeact, "Failed to load deactivated employees.");
+                const byId = new Map();
+                (dAct.employees || []).forEach(r => {
+                    const id = Array.isArray(r) ? r[0] : r.id;
+                    byId.set(id, {
+                        id,
+                        name: Array.isArray(r) ? r[1] : r.name,
+                        department: Array.isArray(r) ? r[2] : r.department,
+                        salary: Array.isArray(r) ? r[3] : r.salary,
+                        is_active: Array.isArray(r) ? Boolean(r[4]) : Boolean(r.is_active)
+                    });
+                });
+                (dDeact.employees || []).forEach(r => {
+                    const id = Array.isArray(r) ? r[0] : r.id;
+                    byId.set(id, {
+                        id,
+                        name: Array.isArray(r) ? r[1] : r.name,
+                        department: Array.isArray(r) ? r[2] : r.department,
+                        salary: Array.isArray(r) ? r[3] : r.salary,
+                        is_active: false
+                    });
+                });
+                empList = Array.from(byId.values()).sort((a, b) => a.id - b.id);
 
-                const depts = Array.from(new Set(empList.map(e => e.department))).sort();
+                const depts = Array.from(new Set(empList.map(e => e.department).filter(Boolean))).sort();
                 const sel = document.getElementById("emp_dept_filter");
                 const cur = sel.value;
                 sel.innerHTML = '<option value="">All</option>';
@@ -1143,7 +1386,7 @@
                 if (status === "active" && !e.is_active) return false;
                 if (status === "deactivated" && e.is_active) return false;
                 if (dept && e.department !== dept) return false;
-                if (q && !e.name.toLowerCase().includes(q) && !e.department.toLowerCase().includes(q)) return false;
+                if (q && !String(e.name || "").toLowerCase().includes(q) && !String(e.department || "").toLowerCase().includes(q)) return false;
                 return true;
             }).sort((a, b) => {
                 const va = a[empSortCol], vb = b[empSortCol];
@@ -1248,8 +1491,7 @@
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ name, department, salary })
                 });
-                const data = await res.json();
-                if (!res.ok) throw new Error(extractApiError(data, "Save failed."));
+                const data = await parseApiResponse(res, "Save failed.");
                 closeModal();
                 showToast(empId ? "Employee updated." : "Employee added.");
                 loadEmployees();
@@ -1269,8 +1511,7 @@
             try {
                 const path = reactivate ? "/employees/reactivate/" : "/employees/deactivate/";
                 const res = await apiRequest(BASE_URL + path + empId, { method: "POST" });
-                const data = await res.json();
-                if (!res.ok) throw new Error(extractApiError(data, "Action failed."));
+                const data = await parseApiResponse(res, "Action failed.");
                 closeModal();
                 showToast(reactivate ? "Employee reactivated." : "Employee deactivated.");
                 loadEmployees();
@@ -1294,8 +1535,7 @@
             }
             try {
                 const res = await apiRequest(BASE_URL + "/employees/" + empId, { method: "DELETE" });
-                const data = await res.json();
-                if (!res.ok) throw new Error(extractApiError(data, "Delete failed."));
+                const data = await parseApiResponse(res, "Delete failed.");
                 closeModal();
                 showToast("Employee deleted.");
                 loadEmployees();
@@ -1313,9 +1553,8 @@
                     apiRequest(BASE_URL + "/projects/reports"),
                     apiRequest(BASE_URL + "/analytics/summary")
                 ]);
-                const pData = await projRes.json();
-                const aData = await analRes.json();
-                if (!projRes.ok) throw new Error(extractApiError(pData, "Failed to load projects."));
+                const pData = await parseApiResponse(projRes, "Failed to load projects.");
+                const aData = await parseApiResponse(analRes, "Failed to load project analytics.");
                 const attentionMap = {};
                 ((aData.projects && aData.projects.needs_attention) || []).forEach(p => { attentionMap[p.proj_id] = p.assignment_status; });
                 projectsCache = (pData.projects || []).map(r => {
@@ -1371,8 +1610,7 @@
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ proj_name, emp_id, is_active: true })
                 });
-                const data = await res.json();
-                if (!res.ok) throw new Error(extractApiError(data, "Failed to create project."));
+                const data = await parseApiResponse(res, "Failed to create project.");
                 closeModal();
                 showToast("Project created.");
                 loadProjects();
@@ -1381,7 +1619,7 @@
             }
         }
 
-        // ===== PORTFOLIO & EXPENSE MANAGEMENT (Phase 3) =====
+        // ===== PORTFOLIO, FINANCIALS, MILESTONES & TIMELINE (Phase 4.5) =====
         const EXPENSE_CATEGORIES = [
             "Cloud & Infrastructure",
             "Software & Licenses",
@@ -1390,210 +1628,478 @@
             "Travel & Operations",
             "Other"
         ];
+        const PLAN_STATUSES = ["Not Started", "Active", "On Hold", "Completed", "Cancelled"];
+        const PLAN_PRIORITIES = ["Low", "Medium", "High", "Critical"];
+        const MILESTONE_STATUSES = ["Not Started", "In Progress", "Completed", "Blocked"];
+
         let portfolioCache = [];
+        let portfolioOverviewCache = null;
         let activePortfolioProjId = null;
+        let activeWorkspaceTab = "overview";
         let showDeletedExpenses = false;
+        let expenseLedgerCache = [];
+        let activePlanCache = null;
 
         function fmtMoney(val) {
             if (val === null || val === undefined || val === "") return null;
             return salaryFormatter.format(Number(val));
         }
 
-        async function loadPortfolio() {
+        async function fetchPortfolioSummaryData() {
+            const res = await apiRequest(BASE_URL + "/portfolio/summary");
+            const data = await parseApiResponse(res, "Failed to load portfolio summary.");
+            portfolioOverviewCache = data.overview || {};
+            portfolioCache = data.projects || [];
+            return data;
+        }
+
+        async function loadPortfolioSummary() {
+            const listPanel = document.getElementById("portfolio_list_panel");
+            const detailCard = document.getElementById("portfolio_detail_card");
+            listPanel.classList.remove("hidden");
+            detailCard.classList.add("hidden");
             const ovEl = document.getElementById("portfolio_overview");
+            const chartsEl = document.getElementById("portfolio_charts");
+            const attEl = document.getElementById("portfolio_attention");
             const tblEl = document.getElementById("portfolio_table");
             ovEl.innerHTML = skeletonHtml(2);
             tblEl.innerHTML = skeletonHtml(4);
             try {
-                const res = await apiRequest(BASE_URL + "/portfolio/summary");
-                const data = await res.json();
-                if (!res.ok) throw new Error(extractApiError(data, "Failed to load portfolio."));
+                const data = await fetchPortfolioSummaryData();
                 const ov = data.overview || {};
-                portfolioCache = data.projects || [];
+                const bs = ov.by_status || {};
                 ovEl.innerHTML = '<div class="kpi-grid">' + [
-                    ["Total Projects", ov.total_projects],
-                    ["Planned / Not Planned", ov.planned_projects + " / " + ov.not_planned_projects],
+                    ["Total Projects", ov.total_projects ?? 0],
+                    ["Planned / Not Planned", (ov.planned_projects ?? 0) + " / " + (ov.not_planned_projects ?? 0)],
+                    ["Active", bs["Active"] ?? 0],
+                    ["Completed", bs["Completed"] ?? 0],
+                    ["On Hold", bs["On Hold"] ?? 0],
                     ["Approved Budget", fmtMoney(ov.total_approved_budget) || "₹0"],
                     ["Actual Expenditure", fmtMoney(ov.total_actual_expenditure) || "₹0"],
-                    ["Over Budget", ov.over_budget_count],
-                    ["Tracking Not Started", ov.cost_tracking_not_started_count],
-                    ["Confirmed ₹0 Spend", ov.confirmed_zero_spend_count],
-                    ["With Recorded Spend", ov.recorded_spend_count]
+                    ["Over Budget", ov.over_budget_count ?? 0],
+                    ["Unreported Costs", ov.cost_tracking_not_started_count ?? 0],
+                    ["Confirmed ₹0 Spend", ov.confirmed_zero_spend_count ?? 0]
                 ].map(([lbl, val]) => '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(lbl) + '</div><div class="kpi-value">' + escapeHTML(val) + "</div></div>").join("") + "</div>";
-                renderPortfolioTable();
+
+                const statusItems = Object.entries(bs).filter(([, c]) => c > 0).map(([k, v]) => ({ label: k, value: v }));
+                const budgetItems = portfolioCache.filter(p => p.bac !== null).slice(0, 8).map(p => ({
+                    label: String(p.proj_name || "").slice(0, 14),
+                    value: Number(p.actual_cost || 0)
+                }));
+                chartsEl.innerHTML =
+                    '<div class="card"><h3>Project Status Distribution</h3>' + renderBarChartSvg(statusItems, "label", "value", "#1f5f8b", "Project Status Distribution") + "</div>" +
+                    '<div class="card"><h3>Actual Spend (Planned w/ Budget)</h3>' + (budgetItems.length ? renderBarChartSvg(budgetItems, "label", "value", "#1b6e35", "Actual Spend") : '<div class="empty-state">No approved budgets configured yet.</div>') + "</div>";
+
+                const attn = portfolioCache.filter(p => p.is_over_budget || (p.status !== "Not planned" && !p.cost_tracking_started));
+                if (attn.length) {
+                    let aHtml = '<div class="card" style="border-left:4px solid var(--warning);margin-bottom:12px;"><h3 style="margin-top:0;">Projects Requiring Attention (' + attn.length + ")</h3><ul style=\"margin:0;padding-left:18px;font-size:13px;\">";
+                    attn.slice(0, 6).forEach(p => {
+                        const why = p.is_over_budget ? "Over budget by " + fmtMoney(p.over_budget_amount) : "Cost tracking not started";
+                        aHtml += '<li><strong>' + escapeHTML(p.proj_name) + "</strong> — " + escapeHTML(why) + ' <button type="button" class="link-btn" onclick="loadProjectDetails(' + Number(p.proj_id) + ',\'financials\')">Open</button></li>';
+                    });
+                    aHtml += "</ul></div>";
+                    attEl.innerHTML = aHtml;
+                } else {
+                    attEl.innerHTML = "";
+                }
+                loadPortfolioProjects();
             } catch (err) {
                 ovEl.innerHTML = "";
-                tblEl.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + ' <button type="button" onclick="loadPortfolio()">Retry</button></div>';
+                chartsEl.innerHTML = "";
+                attEl.innerHTML = "";
+                tblEl.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + ' <button type="button" onclick="loadPortfolioSummary()">Retry</button></div>';
             }
+        }
+
+        function loadPortfolioProjects() {
+            renderPortfolioTable();
         }
 
         function renderPortfolioTable() {
             const tblEl = document.getElementById("portfolio_table");
             const q = document.getElementById("pf_search").value.trim().toLowerCase();
             const st = document.getElementById("pf_status_filter").value;
+            const sortBy = document.getElementById("pf_sort") ? document.getElementById("pf_sort").value : "proj_name";
             const rows = portfolioCache.filter(p => {
                 if (st && p.status !== st) return false;
                 if (q && !String(p.proj_name || "").toLowerCase().includes(q) && !String(p.manager_name || "").toLowerCase().includes(q)) return false;
                 return true;
+            }).sort((a, b) => {
+                if (sortBy === "bac_desc") return (Number(b.bac) || -1) - (Number(a.bac) || -1);
+                if (sortBy === "ac_desc") return (Number(b.actual_cost) || -1) - (Number(a.actual_cost) || -1);
+                if (sortBy === "util_desc") return (Number(b.budget_utilization_pct) || -1) - (Number(a.budget_utilization_pct) || -1);
+                if (sortBy === "deadline") return String(a.current_end_date || "9999").localeCompare(String(b.current_end_date || "9999"));
+                return String(a.proj_name || "").localeCompare(String(b.proj_name || ""));
             });
             if (!rows.length) {
                 tblEl.innerHTML = '<div class="empty-state">No projects match the current filters.</div>';
                 return;
             }
-            let html = '<div class="table-wrap"><table><thead><tr><th>Project</th><th>Manager</th><th>Status</th><th>Priority</th><th>Approved Budget</th><th>Actual Spend</th><th>Utilization</th><th>Deadline</th><th>Actions</th></tr></thead><tbody>';
+            let html = '<div class="table-wrap"><table><thead><tr><th>Project</th><th>Manager</th><th>Status</th><th>Priority</th><th>Approved Budget</th><th>Actual Spend</th><th>Utilization</th><th>Deadline</th><th>Risk</th><th>Actions</th></tr></thead><tbody>';
             rows.forEach(p => {
                 const bacStr = p.bac !== null ? fmtMoney(p.bac) : "Not configured";
                 const acStr = p.status === "Not planned" ? "Not planned" : (p.actual_cost !== null ? fmtMoney(p.actual_cost) : "Not reported");
-                const utilStr = p.budget_utilization_pct !== null ? p.budget_utilization_pct + "%" + (p.is_over_budget ? ' <span class="badge badge-err">Over Budget</span>' : "") : "-";
-                const badgeCls = p.status === "Active" ? "badge-ok" : (p.status === "Not planned" ? "badge-warn" : "badge-err");
-                html += "<tr><td>" + escapeHTML(p.proj_name) + "</td><td>" + escapeHTML(p.manager_name) + '</td><td><span class="badge ' + badgeCls + '">' + escapeHTML(p.status) + "</span></td><td>" + escapeHTML(p.priority) + "</td><td>" + escapeHTML(bacStr) + "</td><td>" + escapeHTML(acStr) + "</td><td>" + utilStr + "</td><td>" + escapeHTML(p.current_end_date) + '</td><td><button type="button" class="secondary" onclick="openPortfolioDetail(' + Number(p.proj_id) + ')">' + (p.status === "Not planned" ? "View" : "Budget & Expenses") + "</button></td></tr>";
+                const utilStr = p.budget_utilization_pct !== null ? p.budget_utilization_pct + "%" : "-";
+                const riskHtml = p.is_over_budget ? '<span class="badge badge-err">Over Budget</span>' : (p.status !== "Not planned" && !p.cost_tracking_started ? '<span class="badge badge-warn">Unreported</span>' : '<span class="badge badge-ok">Normal</span>');
+                const badgeCls = p.status === "Active" || p.status === "Completed" ? "badge-ok" : (p.status === "Not planned" || p.status === "On Hold" ? "badge-warn" : "");
+                html += "<tr><td><strong>" + escapeHTML(p.proj_name) + "</strong></td><td>" + escapeHTML(p.manager_name) + '</td><td><span class="badge ' + badgeCls + '">' + escapeHTML(p.status) + "</span></td><td>" + escapeHTML(p.priority) + "</td><td>" + escapeHTML(bacStr) + "</td><td>" + escapeHTML(acStr) + "</td><td>" + escapeHTML(utilStr) + "</td><td>" + escapeHTML(p.current_end_date) + "</td><td>" + riskHtml + '</td><td><button type="button" class="secondary" onclick="loadProjectDetails(' + Number(p.proj_id) + ',\'overview\')">Open</button></td></tr>';
             });
             html += "</tbody></table></div>";
             tblEl.innerHTML = html;
         }
 
-        async function openPortfolioDetail(projId) {
+        async function loadProjectDetails(projId, tab = "overview") {
             activePortfolioProjId = projId;
+            activeWorkspaceTab = tab;
+            if (document.getElementById("view_portfolio").classList.contains("hidden")) {
+                ROUTES.forEach(r => document.getElementById("view_" + r).classList.toggle("hidden", r !== "portfolio"));
+                document.querySelectorAll(".nav-item").forEach(btn => btn.classList.toggle("active", btn.dataset.route === "portfolio"));
+                document.getElementById("page_title").textContent = "Project Workspace";
+            }
+            document.getElementById("portfolio_list_panel").classList.add("hidden");
             const card = document.getElementById("portfolio_detail_card");
             card.classList.remove("hidden");
-            card.innerHTML = skeletonHtml(4);
+            card.innerHTML = skeletonHtml(5);
+
             try {
                 const planRes = await apiRequest(BASE_URL + "/portfolio/plans/" + projId);
-                const planData = await planRes.json();
-                if (!planRes.ok) throw new Error(extractApiError(planData, "Failed to load project plan."));
+                const planData = await parseApiResponse(planRes, "Failed to load project plan.");
+                activePlanCache = planData;
+
+                let html = '<div class="breadcrumb"><button type="button" class="link-btn" onclick="loadPortfolioSummary()">Portfolio Overview</button> / ' + escapeHTML(planData.proj_name) + "</div>";
+                html += '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+                    '<h1 style="margin:0;font-size:22px;">' + escapeHTML(planData.proj_name) + ' <span class="badge ' + (planData.portfolio_status === "Active" ? "badge-ok" : "badge-warn") + '">' + escapeHTML(planData.portfolio_status) + "</span></h1>" +
+                    '<div><button type="button" class="secondary" onclick="loadPortfolioSummary()">← Back to Portfolio</button> ' +
+                    (planData.plan
+                        ? '<button type="button" onclick="openPlanModal(' + Number(projId) + ', true)">Edit Plan</button>'
+                        : '<button type="button" onclick="openPlanModal(' + Number(projId) + ', false)">+ Create Plan</button>') +
+                    "</div></div>";
+
                 if (!planData.plan) {
-                    card.innerHTML = "<h2>" + escapeHTML(planData.proj_name) + '</h2><p class="empty-state">No portfolio plan configured (Not planned). Create a plan before recording expenses.</p>';
+                    html += '<div class="empty-state" style="margin-top:16px;">This legacy project has no portfolio plan yet (<strong>Not planned</strong>). Create a plan to configure budgets, expenses, milestones, and EVM.</div>';
+                    card.innerHTML = html;
                     return;
                 }
-                const expRes = await apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/expenses?include_deleted=" + (showDeletedExpenses ? "true" : "false"));
-                const expData = await expRes.json();
-                if (!expRes.ok) throw new Error(extractApiError(expData, "Failed to load expenses."));
 
-                const [msRes, evmRes] = await Promise.all([
-                    apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/milestones"),
-                    apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/evm")
-                ]);
-                const msData = await msRes.json();
-                if (!msRes.ok) throw new Error(extractApiError(msData, "Failed to load milestones."));
-                const evmData = await evmRes.json();
-                if (!evmRes.ok) throw new Error(extractApiError(evmData, "Failed to load EVM metrics."));
-
-                const costMsg = !expData.cost_tracking_started
-                    ? 'Actual expenditure has not been reported. <button type="button" class="secondary" onclick="confirmNoSpend(' + Number(projId) + ')">Confirm: no spend yet</button>'
-                    : (expData.actual_cost === "0.00" ? "Cost tracking started — ₹0.00 recorded." : "Recorded actual expenditure: " + escapeHTML(fmtMoney(expData.actual_cost)));
-
-                let html = '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;"><h2>' + escapeHTML(planData.proj_name) + ' — Budget &amp; Expenses</h2><div><button type="button" onclick="openExpenseModal(' + Number(projId) + ', null)">+ Add Expense</button> <button type="button" class="secondary" onclick="showDeletedExpenses=!showDeletedExpenses;openPortfolioDetail(' + Number(projId) + ')">' + (showDeletedExpenses ? "Hide Deleted History" : "View Expense History") + "</button></div></div>";
-                html += '<p style="font-size:12px;color:var(--text-muted);">Manual management-recorded expenses (not accounting-approved transactions).</p>';
-                html += '<div class="kpi-grid">' + [
-                    ["Approved Budget", expData.bac !== null ? fmtMoney(expData.bac) : "Not configured"],
-                    ["Actual Expenditure", expData.actual_cost !== null ? fmtMoney(expData.actual_cost) : "Not reported"],
-                    ["Remaining Budget", expData.remaining_budget !== null ? fmtMoney(expData.remaining_budget) : "-"],
-                    ["Budget Utilization", expData.budget_utilization_pct !== null ? expData.budget_utilization_pct + "%" : "-"]
-                ].map(([l, v]) => '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value">' + escapeHTML(v) + "</div></div>").join("") + "</div>";
-                if (expData.is_over_budget) html += '<div class="error-state" style="margin-bottom:10px;">Over budget by ' + escapeHTML(fmtMoney(expData.over_budget_amount)) + "</div>";
-                html += "<p>" + costMsg + "</p>";
-
-                const expenses = expData.expenses || [];
-                if (!expenses.length) {
-                    html += '<div class="empty-state">No expenses recorded.</div>';
-                } else {
-                    html += '<div class="table-wrap"><table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Vendor</th><th>Amount</th><th>Recorded by</th><th>Actions</th></tr></thead><tbody>';
-                    expenses.forEach(e => {
-                        const isDel = e.deleted_at !== null;
-                        html += "<tr" + (isDel ? ' style="opacity:0.55;"' : "") + "><td>" + escapeHTML(e.expense_date) + "</td><td>" + escapeHTML(e.category) + "</td><td>" + escapeHTML(e.description) + (isDel ? ' <span class="badge badge-err">Deleted</span>' : "") + "</td><td>" + escapeHTML(e.vendor) + "</td><td>" + escapeHTML(fmtMoney(e.amount)) + "</td><td>" + escapeHTML(e.created_by_username) + "</td><td>" +
-                            (isDel ? "-" : '<button type="button" class="secondary" onclick="openExpenseModal(' + Number(projId) + "," + Number(e.expense_id) + ')">Edit</button> <button type="button" class="danger" onclick="confirmDeleteExpense(' + Number(projId) + "," + Number(e.expense_id) + ')">Delete</button>') +
-                            "</td></tr>";
-                    });
-                    html += "</tbody></table></div>";
-                }
-
-                // ===== Progress Overview (Phase 4) =====
-                const prog = evmData.progress || {};
-                html += '<hr style="border:none;border-top:1px solid var(--border);margin:20px 0;">';
-                html += '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;"><h2>Milestones &amp; Progress</h2><button type="button" onclick="openMilestoneModal(' + Number(projId) + ', null)">+ Add Milestone</button></div>';
-                if (!prog.milestone_count) {
-                    html += '<div class="empty-state" style="margin-bottom:12px;">Progress not configured — add milestones to track planned vs actual progress.</div>';
-                } else {
-                    const ppVal = prog.planned_progress_pct !== null ? Number(prog.planned_progress_pct) : null;
-                    const apVal = prog.actual_progress_pct !== null ? Number(prog.actual_progress_pct) : null;
-                    const varVal = prog.progress_variance_pct !== null ? Number(prog.progress_variance_pct) : null;
-                    const varBadge = varVal === null ? "-" : ((varVal >= 0 ? "+" : "") + varVal.toFixed(2) + "%");
-                    html += '<div class="kpi-grid">' + [
-                        ["Planned Progress", ppVal !== null ? ppVal.toFixed(2) + "%" : "Not configured"],
-                        ["Actual Progress", apVal !== null ? apVal.toFixed(2) + "%" : "Not configured"],
-                        ["Progress Variance", varBadge],
-                        ["Completed", prog.completed_milestone_count + " / " + prog.milestone_count],
-                        ["Overdue", prog.overdue_milestone_count],
-                        ["Blocked", prog.blocked_milestone_count]
-                    ].map(([l, v]) => '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value">' + escapeHTML(v) + "</div></div>").join("") + "</div>";
-                    html += '<div style="margin-bottom:12px;">' +
-                        '<div style="font-size:12px;color:var(--text-muted);margin-bottom:2px;">Planned: ' + escapeHTML(ppVal !== null ? ppVal.toFixed(2) + "%" : "-") + '</div>' +
-                        '<div style="background:var(--border);border-radius:4px;height:10px;overflow:hidden;margin-bottom:8px;"><div style="background:var(--primary);height:100%;width:' + Math.max(0, Math.min(100, ppVal || 0)) + '%;"></div></div>' +
-                        '<div style="font-size:12px;color:var(--text-muted);margin-bottom:2px;">Actual: ' + escapeHTML(apVal !== null ? apVal.toFixed(2) + "%" : "-") + '</div>' +
-                        '<div style="background:var(--border);border-radius:4px;height:10px;overflow:hidden;"><div style="background:var(--success);height:100%;width:' + Math.max(0, Math.min(100, apVal || 0)) + '%;"></div></div>' +
-                        "</div>";
-                }
-
-                const milestones = msData.milestones || [];
-                if (milestones.length) {
-                    html += '<div class="table-wrap"><table><thead><tr><th>Title</th><th>Status</th><th>Weight</th><th>Planned Start</th><th>Planned End</th><th>Completion</th><th>Actual Completion</th><th>Actions</th></tr></thead><tbody>';
-                    milestones.forEach(m => {
-                        const sCls = m.status === "Completed" ? "badge-ok" : (m.status === "Blocked" ? "badge-err" : (m.status === "In Progress" ? "badge-warn" : ""));
-                        html += "<tr><td>" + escapeHTML(m.title) + (m.is_overdue ? ' <span class="badge badge-err">Overdue</span>' : "") + "</td><td>" +
-                            '<span class="badge ' + sCls + '">' + escapeHTML(m.status) + "</span></td><td>" +
-                            escapeHTML(m.weight) + "</td><td>" + escapeHTML(m.planned_start) + "</td><td>" +
-                            escapeHTML(m.planned_end) + "</td><td>" + escapeHTML(m.completion_pct) + "%</td><td>" +
-                            escapeHTML(m.actual_completion_date) + '</td><td style="white-space:nowrap;">' +
-                            '<button type="button" class="secondary" onclick="openMilestoneModal(' + Number(projId) + "," + Number(m.milestone_id) + ')">Edit</button> ' +
-                            '<button type="button" class="danger" onclick="confirmDeleteMilestone(' + Number(projId) + "," + Number(m.milestone_id) + ')">Delete</button>' +
-                            "</td></tr>";
-                    });
-                    html += "</tbody></table></div>";
-                }
-
-                // ===== Earned Value Management (Phase 4) =====
-                const evm = evmData.evm || {};
-                const reasons = evmData.unavailable_reasons || {};
-                const fmtVarColor = v => v === null ? "" : (Number(v) < 0 ? "color:var(--danger);" : "color:var(--success);");
-                const fmtIdxColor = v => v === null ? "" : (Number(v) < 0.9 ? "color:var(--danger);" : (Number(v) >= 1 ? "color:var(--success);" : "color:var(--warning);"));
-                html += '<hr style="border:none;border-top:1px solid var(--border);margin:20px 0;">';
-                html += '<h2>Earned Value Management (as of ' + escapeHTML(evmData.as_of) + ")</h2>";
-                html += '<div class="kpi-grid">' + [
-                    ["BAC", evm.bac !== null ? fmtMoney(evm.bac) : "Not configured", "Approved project budget (Budget at Completion)", ""],
-                    ["PV", evm.pv !== null ? fmtMoney(evm.pv) : "Unavailable", "Planned Value = BAC × Planned Progress", ""],
-                    ["EV", evm.ev !== null ? fmtMoney(evm.ev) : "Unavailable", "Earned Value = BAC × Actual Progress", ""],
-                    ["AC", evm.ac !== null ? fmtMoney(evm.ac) : "Not reported", "Actual Cost = Sum of non-deleted expenses", ""],
-                    ["CV", evm.cv !== null ? fmtMoney(evm.cv) : "Unavailable", "Cost Variance = EV - AC (positive = under budget)", fmtVarColor(evm.cv)],
-                    ["SV", evm.sv !== null ? fmtMoney(evm.sv) : "Unavailable", "Schedule Variance = EV - PV (positive = ahead)", fmtVarColor(evm.sv)],
-                    ["CPI", evm.cpi !== null ? evm.cpi : "Unavailable", "Cost Performance Index = EV / AC (>= 1.0 favorable)", fmtIdxColor(evm.cpi)],
-                    ["SPI", evm.spi !== null ? evm.spi : "Unavailable", "Schedule Performance Index = EV / PV (>= 1.0 favorable)", fmtIdxColor(evm.spi)],
-                    ["EAC", evm.eac !== null ? fmtMoney(evm.eac) : "Unavailable", "Estimate at Completion = BAC / CPI", ""],
-                    ["VAC", evm.vac !== null ? fmtMoney(evm.vac) : "Unavailable", "Variance at Completion = BAC - EAC", fmtVarColor(evm.vac)],
-                    ["EAC (Optimistic)", evm.eac_optimistic !== null ? fmtMoney(evm.eac_optimistic) : "Unavailable", "Optimistic EAC = AC + (BAC - EV)", ""],
-                    ["Forecast Finish", evm.forecast_status === "Available" ? (evm.forecast_finish_date || evm.forecast_duration_days + "d") : "Too early to forecast", "Calculated only when SPI is available and >= 10% of planned duration has elapsed", ""]
-                ].map(([l, v, tip, style]) => '<div class="kpi-card" title="' + escapeHTML(tip) + '"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value" style="' + style + '">' + escapeHTML(v) + "</div></div>").join("") + "</div>";
-
-                const reasonList = Object.values(reasons);
-                if (reasonList.length) {
-                    html += '<p style="font-size:12px;color:var(--text-muted);"><strong>Unavailable metrics:</strong> ' + escapeHTML(reasonList.join(" ")) + "</p>";
-                }
-
+                html += '<div class="ws-tabs" role="tablist">' +
+                    [["overview", "Overview"], ["financials", "Financials"], ["milestones", "Milestones"], ["evm", "EVM Analytics"]].map(([k, lbl]) =>
+                        '<button type="button" class="ws-tab' + (activeWorkspaceTab === k ? " active" : "") + '" onclick="switchWorkspaceTab(' + Number(projId) + ',\'' + k + '\')">' + lbl + "</button>"
+                    ).join("") + "</div>";
+                html += '<div id="ws_tab_body">' + skeletonHtml(4) + "</div>";
                 card.innerHTML = html;
-                window.__activeExpenses = expenses;
-                window.__activeMilestones = milestones;
+
+                await renderWorkspaceTab(projId, activeWorkspaceTab);
             } catch (err) {
-                card.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + "</div>";
+                card.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + ' <button type="button" onclick="loadPortfolioSummary()">Back</button></div>';
+            }
+        }
+
+        function switchWorkspaceTab(projId, tab) {
+            activeWorkspaceTab = tab;
+            const keys = ["overview", "financials", "milestones", "evm"];
+            document.querySelectorAll(".ws-tab").forEach((btn, i) => {
+                btn.classList.toggle("active", keys[i] === tab);
+            });
+            renderWorkspaceTab(projId, tab);
+        }
+
+        async function renderWorkspaceTab(projId, tab) {
+            const body = document.getElementById("ws_tab_body");
+            if (!body) return;
+            body.innerHTML = skeletonHtml(4);
+            try {
+                if (tab === "overview") {
+                    const p = activePlanCache.plan;
+                    const mgr = (portfolioCache.find(x => x.proj_id === projId) || {}).manager_name || (p.manager_id ? "Employee #" + p.manager_id : "-");
+                    body.innerHTML = '<div class="kpi-grid">' + [
+                        ["Status", p.status],
+                        ["Priority", p.priority],
+                        ["Manager", mgr],
+                        ["Approved Budget", p.bac !== null ? fmtMoney(p.bac) : "Not configured"],
+                        ["Planned Start", p.planned_start_date || "-"],
+                        ["Original Deadline", p.original_end_date || "-"],
+                        ["Current Deadline", p.current_end_date || "-"],
+                        ["Required Headcount", p.required_headcount !== null ? p.required_headcount : "Not configured"]
+                    ].map(([l, v]) => '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value" style="font-size:16px;">' + escapeHTML(v) + "</div></div>").join("") +
+                    "</div><p><strong>Description:</strong> " + escapeHTML(p.description || "No description provided.") + "</p>";
+                } else if (tab === "financials") {
+                    await loadProjectExpenses(projId, body);
+                } else if (tab === "milestones") {
+                    await loadProjectMilestones(projId, body);
+                } else if (tab === "evm") {
+                    await loadProjectEVM(projId, body);
+                }
+            } catch (err) {
+                body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + "</div>";
+            }
+        }
+
+        async function loadProjectExpenses(projId, target) {
+            const expRes = await apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/expenses?include_deleted=" + (showDeletedExpenses ? "true" : "false"));
+            const expData = await parseApiResponse(expRes, "Failed to load expenses.");
+            window.__activeExpenses = expData.expenses || [];
+
+            const costMsg = !expData.cost_tracking_started
+                ? 'Actual expenditure has not been reported. <button type="button" class="secondary" onclick="confirmNoSpend(' + Number(projId) + ')">Confirm: no spend yet</button>'
+                : (expData.actual_cost === "0.00" ? "Cost tracking started — ₹0.00 recorded." : "Recorded actual expenditure: " + escapeHTML(fmtMoney(expData.actual_cost)));
+
+            let html = '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;"><p style="margin:0;font-size:12px;color:var(--text-muted);">Manual management-recorded expenses (not accounting-approved).</p><div><button type="button" onclick="openExpenseModal(' + Number(projId) + ', null)">+ Add Expense</button> <button type="button" class="secondary" onclick="showDeletedExpenses=!showDeletedExpenses;renderWorkspaceTab(' + Number(projId) + ',\'financials\')">' + (showDeletedExpenses ? "Hide Deleted History" : "View Expense History") + "</button></div></div>";
+            html += '<div class="kpi-grid">' + [
+                ["Approved Budget", expData.bac !== null ? fmtMoney(expData.bac) : "Not configured"],
+                ["Actual Expenditure", expData.actual_cost !== null ? fmtMoney(expData.actual_cost) : "Not reported"],
+                ["Remaining Budget", expData.remaining_budget !== null ? fmtMoney(expData.remaining_budget) : "-"],
+                ["Budget Utilization", expData.budget_utilization_pct !== null ? expData.budget_utilization_pct + "%" : "-"]
+            ].map(([l, v]) => '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value">' + escapeHTML(v) + "</div></div>").join("") + "</div>";
+            if (expData.is_over_budget) html += '<div class="error-state" style="margin-bottom:10px;">Over budget by ' + escapeHTML(fmtMoney(expData.over_budget_amount)) + "</div>";
+            html += "<p>" + costMsg + "</p>";
+
+            const expenses = expData.expenses || [];
+            if (!expenses.length) {
+                html += '<div class="empty-state">No expenses recorded.</div>';
+            } else {
+                html += '<div class="table-wrap"><table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Vendor</th><th>Amount</th><th>Recorded by</th><th>Actions</th></tr></thead><tbody>';
+                expenses.forEach(e => {
+                    const isDel = e.deleted_at !== null;
+                    html += "<tr" + (isDel ? ' style="opacity:0.55;"' : "") + "><td>" + escapeHTML(e.expense_date) + "</td><td>" + escapeHTML(e.category) + "</td><td>" + escapeHTML(e.description) + (isDel ? ' <span class="badge badge-err">Deleted</span>' : "") + "</td><td>" + escapeHTML(e.vendor) + "</td><td>" + escapeHTML(fmtMoney(e.amount)) + "</td><td>" + escapeHTML(e.created_by_username) + "</td><td>" +
+                        (isDel ? "-" : '<button type="button" class="secondary" onclick="openExpenseModal(' + Number(projId) + "," + Number(e.expense_id) + ')">Edit</button> <button type="button" class="danger" onclick="confirmDeleteExpense(' + Number(projId) + "," + Number(e.expense_id) + ')">Delete</button>') +
+                        "</td></tr>";
+                });
+                html += "</tbody></table></div>";
+            }
+            target.innerHTML = html;
+        }
+
+        async function loadProjectProgress(projId) {
+            const res = await apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/progress");
+            return await parseApiResponse(res, "Failed to load progress.");
+        }
+
+        async function loadProjectMilestones(projId, target) {
+            const [msRes, prog] = await Promise.all([
+                apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/milestones"),
+                loadProjectProgress(projId)
+            ]);
+            const msData = await parseApiResponse(msRes, "Failed to load milestones.");
+            const milestones = msData.milestones || [];
+            window.__activeMilestones = milestones;
+
+            let html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><h3 style="margin:0;">Milestones &amp; Derived Progress</h3><button type="button" onclick="openMilestoneModal(' + Number(projId) + ', null)">+ Add Milestone</button></div>';
+            if (!prog.milestone_count) {
+                html += '<div class="empty-state">Progress not configured — add milestones to track planned vs actual progress.</div>';
+            } else {
+                const ppVal = prog.planned_progress_pct !== null ? Number(prog.planned_progress_pct) : null;
+                const apVal = prog.actual_progress_pct !== null ? Number(prog.actual_progress_pct) : null;
+                const varVal = prog.progress_variance_pct !== null ? Number(prog.progress_variance_pct) : null;
+                html += '<div class="kpi-grid">' + [
+                    ["Planned Progress", ppVal !== null ? ppVal.toFixed(2) + "%" : "Not configured"],
+                    ["Actual Progress", apVal !== null ? apVal.toFixed(2) + "%" : "Not configured"],
+                    ["Variance", varVal !== null ? ((varVal >= 0 ? "+" : "") + varVal.toFixed(2) + "%") : "-"],
+                    ["Completed", prog.completed_milestone_count + " / " + prog.milestone_count],
+                    ["Overdue", prog.overdue_milestone_count],
+                    ["Blocked", prog.blocked_milestone_count]
+                ].map(([l, v]) => '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value">' + escapeHTML(v) + "</div></div>").join("") + "</div>";
+                html += '<div style="margin-bottom:12px;"><div style="font-size:12px;color:var(--text-muted);margin-bottom:2px;">Planned: ' + escapeHTML(ppVal !== null ? ppVal.toFixed(2) + "%" : "-") + '</div><div class="prog-track" style="margin-bottom:8px;"><div class="prog-fill" style="background:var(--primary);width:' + Math.max(0, Math.min(100, ppVal || 0)) + '%;"></div></div>' +
+                    '<div style="font-size:12px;color:var(--text-muted);margin-bottom:2px;">Actual: ' + escapeHTML(apVal !== null ? apVal.toFixed(2) + "%" : "-") + '</div><div class="prog-track"><div class="prog-fill" style="background:var(--success);width:' + Math.max(0, Math.min(100, apVal || 0)) + '%;"></div></div></div>';
+            }
+            if (milestones.length) {
+                html += '<div class="table-wrap"><table><thead><tr><th>Title</th><th>Status</th><th>Weight</th><th>Planned Start</th><th>Planned End</th><th>Completion</th><th>Actual Completion</th><th>Actions</th></tr></thead><tbody>';
+                milestones.forEach(m => {
+                    const sCls = m.status === "Completed" ? "badge-ok" : (m.status === "Blocked" ? "badge-err" : (m.status === "In Progress" ? "badge-warn" : ""));
+                    html += "<tr><td>" + escapeHTML(m.title) + (m.is_overdue ? ' <span class="badge badge-err">Overdue</span>' : "") + '</td><td><span class="badge ' + sCls + '">' + escapeHTML(m.status) + "</span></td><td>" + escapeHTML(m.weight) + "</td><td>" + escapeHTML(m.planned_start) + "</td><td>" + escapeHTML(m.planned_end) + "</td><td>" + escapeHTML(m.completion_pct) + "%</td><td>" + escapeHTML(m.actual_completion_date) + '</td><td style="white-space:nowrap;"><button type="button" class="secondary" onclick="openMilestoneModal(' + Number(projId) + "," + Number(m.milestone_id) + ')">Edit</button> <button type="button" class="danger" onclick="confirmDeleteMilestone(' + Number(projId) + "," + Number(m.milestone_id) + ')">Delete</button></td></tr>';
+                });
+                html += "</tbody></table></div>";
+            }
+            target.innerHTML = html;
+        }
+
+        async function loadProjectEVM(projId, target) {
+            const res = await apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/evm");
+            const evmData = await parseApiResponse(res, "Failed to load EVM.");
+            const evm = evmData.evm || {};
+            const reasons = evmData.unavailable_reasons || {};
+            const fmtVarColor = v => v === null ? "" : (Number(v) < 0 ? "color:var(--danger);" : "color:var(--success);");
+            const fmtIdxColor = v => v === null ? "" : (Number(v) < 0.9 ? "color:var(--danger);" : (Number(v) >= 1 ? "color:var(--success);" : "color:var(--warning);"));
+            let html = '<h3 style="margin-top:0;">Earned Value Management (as of ' + escapeHTML(evmData.as_of) + ")</h3>";
+            html += '<div class="kpi-grid">' + [
+                ["BAC", evm.bac !== null ? fmtMoney(evm.bac) : "Not configured", "Approved project budget", ""],
+                ["PV", evm.pv !== null ? fmtMoney(evm.pv) : "Unavailable", "PV = BAC × Planned Progress", ""],
+                ["EV", evm.ev !== null ? fmtMoney(evm.ev) : "Unavailable", "EV = BAC × Actual Progress", ""],
+                ["AC", evm.ac !== null ? fmtMoney(evm.ac) : "Not reported", "Sum of non-deleted expenses", ""],
+                ["CV", evm.cv !== null ? fmtMoney(evm.cv) : "Unavailable", "CV = EV - AC", fmtVarColor(evm.cv)],
+                ["SV", evm.sv !== null ? fmtMoney(evm.sv) : "Unavailable", "SV = EV - PV", fmtVarColor(evm.sv)],
+                ["CPI", evm.cpi !== null ? evm.cpi : "Unavailable", "CPI = EV / AC", fmtIdxColor(evm.cpi)],
+                ["SPI", evm.spi !== null ? evm.spi : "Unavailable", "SPI = EV / PV", fmtIdxColor(evm.spi)],
+                ["EAC", evm.eac !== null ? fmtMoney(evm.eac) : "Unavailable", "EAC = BAC / CPI", ""],
+                ["VAC", evm.vac !== null ? fmtMoney(evm.vac) : "Unavailable", "VAC = BAC - EAC", fmtVarColor(evm.vac)],
+                ["EAC (Optimistic)", evm.eac_optimistic !== null ? fmtMoney(evm.eac_optimistic) : "Unavailable", "AC + (BAC - EV)", ""],
+                ["Forecast Finish", evm.forecast_status === "Available" ? (evm.forecast_finish_date || evm.forecast_duration_days + "d") : "Too early to forecast", "Requires SPI and >= 10% elapsed duration", ""]
+            ].map(([l, v, tip, style]) => '<div class="kpi-card" title="' + escapeHTML(tip) + '"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value" style="' + style + '">' + escapeHTML(v) + "</div></div>").join("") + "</div>";
+            const reasonList = Object.values(reasons);
+            if (reasonList.length) html += '<p style="font-size:12px;color:var(--text-muted);"><strong>Unavailable metrics:</strong> ' + escapeHTML(reasonList.join(" ")) + "</p>";
+            target.innerHTML = html;
+        }
+
+        // ===== DEDICATED VIEWS: BUDGETS, EXPENSE LEDGER, TIMELINE =====
+        async function loadBudgetsView() {
+            const body = document.getElementById("budgets_body");
+            body.innerHTML = skeletonHtml(4);
+            try {
+                await fetchPortfolioSummaryData();
+                if (!portfolioCache.length) { body.innerHTML = '<div class="empty-state">No projects found.</div>'; return; }
+                let html = '<div class="table-wrap"><table><thead><tr><th>Project</th><th>Status</th><th>Approved Budget</th><th>Actual Spend</th><th>Remaining</th><th>Utilization</th><th>Actions</th></tr></thead><tbody>';
+                portfolioCache.forEach(p => {
+                    const u = p.budget_utilization_pct !== null ? Number(p.budget_utilization_pct) : null;
+                    html += "<tr><td><strong>" + escapeHTML(p.proj_name) + "</strong></td><td>" + escapeHTML(p.status) + "</td><td>" + escapeHTML(p.bac !== null ? fmtMoney(p.bac) : "Not configured") + "</td><td>" + escapeHTML(p.status === "Not planned" ? "Not planned" : (p.actual_cost !== null ? fmtMoney(p.actual_cost) : "Not reported")) + "</td><td>" + escapeHTML(p.remaining_budget !== null ? fmtMoney(p.remaining_budget) : "-") + '</td><td style="min-width:130px;">' + (u !== null ? '<div style="font-size:11px;">' + u.toFixed(1) + '%</div><div class="prog-track"><div class="prog-fill" style="background:' + (p.is_over_budget ? "var(--danger)" : "var(--primary)") + ';width:' + Math.min(100, u) + '%;"></div></div>' : "-") + '</td><td><button type="button" class="secondary" onclick="loadProjectDetails(' + Number(p.proj_id) + ',\'' + (p.status === "Not planned" ? "overview" : "financials") + '\')">' + (p.status === "Not planned" ? "Create Plan" : "Manage") + "</button></td></tr>";
+                });
+                html += "</tbody></table></div>";
+                body.innerHTML = html;
+            } catch (err) {
+                body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + "</div>";
+            }
+        }
+
+        async function loadExpenseLedger() {
+            const body = document.getElementById("expense_ledger_body");
+            body.innerHTML = skeletonHtml(4);
+            try {
+                await fetchPortfolioSummaryData();
+                const planned = portfolioCache.filter(p => p.status !== "Not planned");
+                const sel = document.getElementById("el_project");
+                const cur = sel.value;
+                sel.innerHTML = '<option value="">All Planned Projects</option>' + planned.map(p => '<option value="' + p.proj_id + '">' + escapeHTML(p.proj_name) + "</option>").join("");
+                sel.value = cur;
+
+                const incDel = document.getElementById("el_history").value === "all" ? "true" : "false";
+                const results = await Promise.all(planned.map(async p => {
+                    const r = await apiRequest(BASE_URL + "/portfolio/plans/" + p.proj_id + "/expenses?include_deleted=" + incDel);
+                    const d = await parseApiResponse(r, "Failed to load expenses for " + p.proj_name + ".");
+                    return (d.expenses || []).map(e => Object.assign({}, e, { proj_name: p.proj_name }));
+                }));
+                expenseLedgerCache = results.flat().sort((a, b) => String(b.expense_date).localeCompare(String(a.expense_date)));
+                renderExpenseLedger();
+            } catch (err) {
+                body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + "</div>";
+            }
+        }
+
+        function renderExpenseLedger() {
+            const body = document.getElementById("expense_ledger_body");
+            const pid = document.getElementById("el_project").value;
+            const cat = document.getElementById("el_category").value;
+            const fromD = document.getElementById("el_from").value;
+            const toD = document.getElementById("el_to").value;
+            const rows = expenseLedgerCache.filter(e => {
+                if (pid && String(e.proj_id) !== pid) return false;
+                if (cat && e.category !== cat) return false;
+                if (fromD && e.expense_date < fromD) return false;
+                if (toD && e.expense_date > toD) return false;
+                return true;
+            });
+            if (!rows.length) {
+                body.innerHTML = '<div class="empty-state">No expenses found for the selected filters.</div>';
+                return;
+            }
+            let html = '<div class="table-wrap"><table><thead><tr><th>Project</th><th>Date</th><th>Category</th><th>Vendor</th><th>Description</th><th>Amount</th><th>Recorded By</th><th>Status</th><th>Actions</th></tr></thead><tbody>';
+            rows.forEach(e => {
+                const isDel = e.deleted_at !== null;
+                html += "<tr" + (isDel ? ' style="opacity:0.55;"' : "") + "><td>" + escapeHTML(e.proj_name) + "</td><td>" + escapeHTML(e.expense_date) + "</td><td>" + escapeHTML(e.category) + "</td><td>" + escapeHTML(e.vendor) + "</td><td>" + escapeHTML(e.description) + "</td><td>" + escapeHTML(fmtMoney(e.amount)) + "</td><td>" + escapeHTML(e.created_by_username) + '</td><td>' + (isDel ? '<span class="badge badge-err">Deleted</span>' : '<span class="badge badge-ok">Active</span>') + '</td><td><button type="button" class="link-btn" onclick="loadProjectDetails(' + Number(e.proj_id) + ',\'financials\')">Open</button></td></tr>';
+            });
+            html += "</tbody></table></div>";
+            body.innerHTML = html;
+        }
+
+        async function loadTimelineView() {
+            const body = document.getElementById("timeline_body");
+            body.innerHTML = skeletonHtml(4);
+            try {
+                await fetchPortfolioSummaryData();
+                const planned = portfolioCache.filter(p => p.status !== "Not planned");
+                const all = [];
+                await Promise.all(planned.map(async p => {
+                    const r = await apiRequest(BASE_URL + "/portfolio/plans/" + p.proj_id + "/milestones");
+                    const d = await parseApiResponse(r, "Failed to load milestones for " + p.proj_name + ".");
+                    (d.milestones || []).forEach(m => all.push(Object.assign({}, m, { proj_name: p.proj_name })));
+                }));
+                if (!all.length) {
+                    body.innerHTML = '<div class="empty-state">No milestones configured yet. Open a planned project to add milestones.</div>';
+                    return;
+                }
+                const ts = d => new Date(d + "T00:00:00").getTime();
+                const minT = Math.min(...all.map(m => ts(m.planned_start)));
+                const maxT = Math.max(...all.map(m => ts(m.planned_end)), minT + 86400000);
+                const span = maxT - minT;
+                let html = '<div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">Range: ' + escapeHTML(new Date(minT).toISOString().slice(0, 10)) + " → " + escapeHTML(new Date(maxT).toISOString().slice(0, 10)) + "</div>";
+                all.sort((a, b) => a.planned_start.localeCompare(b.planned_start)).forEach(m => {
+                    const leftPct = Math.max(0, ((ts(m.planned_start) - minT) / span) * 100);
+                    const widthPct = Math.max(2, ((ts(m.planned_end) - ts(m.planned_start)) / span) * 100);
+                    const fillPct = widthPct * (Math.max(0, Math.min(100, Number(m.completion_pct))) / 100);
+                    const cls = m.status === "Completed" ? "done" : (m.status === "Blocked" ? "blocked" : (m.is_overdue ? "overdue" : ""));
+                    html += '<div class="gantt-row"><div><button type="button" class="link-btn" onclick="loadProjectDetails(' + Number(m.proj_id) + ',\'milestones\')">' + escapeHTML(m.proj_name) + "</button><br><span style=\"color:var(--text-muted);\">" + escapeHTML(m.title) + '</span></div><div class="gantt-track" title="' + escapeHTML(m.planned_start + " to " + m.planned_end + " (" + m.status + ")") + '"><div class="gantt-bar" style="left:' + leftPct + "%;width:" + widthPct + '%;"></div><div class="gantt-fill ' + cls + '" style="left:' + leftPct + "%;width:" + fillPct + '%;"></div></div><div>' + escapeHTML(m.completion_pct) + "%</div></div>";
+                });
+                body.innerHTML = html;
+            } catch (err) {
+                body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + "</div>";
+            }
+        }
+
+        // ===== PLAN, EXPENSE & MILESTONE MODALS =====
+        function openPlanModal(projId, isEdit) {
+            const p = isEdit && activePlanCache ? activePlanCache.plan : null;
+            const stOpts = PLAN_STATUSES.map(s => '<option value="' + s + '"' + (p && p.status === s ? " selected" : "") + ">" + s + "</option>").join("");
+            const prOpts = PLAN_PRIORITIES.map(s => '<option value="' + s + '"' + (p && p.priority === s ? " selected" : "") + ">" + s + "</option>").join("");
+            openModal(isEdit ? "Edit Project Plan" : "Create Project Plan",
+                '<label for="m_pl_desc">Description</label><input id="m_pl_desc" value="' + escapeHTML(p && p.description ? p.description : "") + '">' +
+                '<label for="m_pl_status">Status</label><select id="m_pl_status">' + stOpts + "</select>" +
+                '<label for="m_pl_prio">Priority</label><select id="m_pl_prio">' + prOpts + "</select>" +
+                '<label for="m_pl_bac">Approved Budget / BAC (₹, optional)</label><input type="number" step="0.01" min="0.01" id="m_pl_bac" value="' + escapeHTML(p && p.bac ? p.bac : "") + '">' +
+                '<label for="m_pl_start">Planned Start Date</label><input type="date" id="m_pl_start" value="' + escapeHTML(p && p.planned_start_date ? p.planned_start_date : "") + '">' +
+                (isEdit
+                    ? '<label for="m_pl_end">Current Deadline</label><input type="date" id="m_pl_end" value="' + escapeHTML(p && p.current_end_date ? p.current_end_date : "") + '">'
+                    : '<label for="m_pl_end">Original Deadline</label><input type="date" id="m_pl_end" value="">') +
+                '<label for="m_pl_hc">Required Headcount (optional)</label><input type="number" min="1" id="m_pl_hc" value="' + escapeHTML(p && p.required_headcount ? p.required_headcount : "") + '">' +
+                '<div class="modal-actions"><button type="button" class="secondary" onclick="closeModal()">Cancel</button>' +
+                '<button type="button" onclick="savePlan(' + Number(projId) + "," + (isEdit ? "true" : "false") + ')">Save</button></div>');
+        }
+
+        async function savePlan(projId, isEdit) {
+            const body = {
+                description: document.getElementById("m_pl_desc").value.trim() || null,
+                status: document.getElementById("m_pl_status").value,
+                priority: document.getElementById("m_pl_prio").value,
+                bac: document.getElementById("m_pl_bac").value.trim() || null,
+                planned_start_date: document.getElementById("m_pl_start").value || null,
+                required_headcount: document.getElementById("m_pl_hc").value.trim() ? parseInt(document.getElementById("m_pl_hc").value, 10) : null
+            };
+            const endVal = document.getElementById("m_pl_end").value || null;
+            if (isEdit) {
+                body.current_end_date = endVal;
+            } else {
+                body.proj_id = projId;
+                body.original_end_date = endVal;
+            }
+            try {
+                const res = await apiRequest(BASE_URL + "/portfolio/plans" + (isEdit ? "/" + projId : ""), {
+                    method: isEdit ? "PUT" : "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(body)
+                });
+                const data = await parseApiResponse(res, "Failed to save plan.");
+                closeModal();
+                showToast(isEdit ? "Plan updated." : "Plan created.");
+                await fetchPortfolioSummaryData();
+                loadProjectDetails(projId, "overview");
+            } catch (err) {
+                showToast(err.message, "err");
             }
         }
 
         async function confirmNoSpend(projId) {
             try {
                 const res = await apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/cost-tracking/confirm-no-spend", { method: "POST" });
-                const data = await res.json();
-                if (!res.ok) throw new Error(extractApiError(data, "Failed to confirm."));
+                const data = await parseApiResponse(res, "Failed to confirm.");
                 showToast("Cost tracking started.");
-                loadPortfolio();
-                openPortfolioDetail(projId);
+                await fetchPortfolioSummaryData();
+                renderWorkspaceTab(projId, "financials");
             } catch (err) {
                 showToast(err.message, "err");
             }
@@ -1633,12 +2139,11 @@
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ amount, expense_date, category, vendor, reference_no, description, notes })
                 });
-                const data = await res.json();
-                if (!res.ok) throw new Error(extractApiError(data, "Failed to save expense."));
+                const data = await parseApiResponse(res, "Failed to save expense.");
                 closeModal();
                 showToast(expenseId ? "Expense updated." : "Expense added.");
-                loadPortfolio();
-                openPortfolioDetail(projId);
+                await fetchPortfolioSummaryData();
+                renderWorkspaceTab(projId, "financials");
             } catch (err) {
                 showToast(err.message, "err");
             }
@@ -1654,19 +2159,15 @@
         async function softDeleteExpense(projId, expenseId) {
             try {
                 const res = await apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/expenses/" + expenseId, { method: "DELETE" });
-                const data = await res.json();
-                if (!res.ok) throw new Error(extractApiError(data, "Delete failed."));
+                const data = await parseApiResponse(res, "Delete failed.");
                 closeModal();
                 showToast("Expense soft-deleted.");
-                loadPortfolio();
-                openPortfolioDetail(projId);
+                await fetchPortfolioSummaryData();
+                renderWorkspaceTab(projId, "financials");
             } catch (err) {
                 showToast(err.message, "err");
             }
         }
-
-        // ===== MILESTONES (Phase 4) =====
-        const MILESTONE_STATUSES = ["Not Started", "In Progress", "Completed", "Blocked"];
 
         function openMilestoneModal(projId, milestoneId) {
             const m = milestoneId ? (window.__activeMilestones || []).find(x => x.milestone_id === milestoneId) : null;
@@ -1707,11 +2208,10 @@
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ title, status, weight, planned_start, planned_end, completion_pct, actual_completion_date })
                 });
-                const data = await res.json();
-                if (!res.ok) throw new Error(extractApiError(data, "Failed to save milestone."));
+                const data = await parseApiResponse(res, "Failed to save milestone.");
                 closeModal();
                 showToast(milestoneId ? "Milestone updated." : "Milestone added.");
-                openPortfolioDetail(projId);
+                renderWorkspaceTab(projId, "milestones");
             } catch (err) {
                 showToast(err.message, "err");
             }
@@ -1727,11 +2227,10 @@
         async function deleteMilestone(projId, milestoneId) {
             try {
                 const res = await apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/milestones/" + milestoneId, { method: "DELETE" });
-                const data = await res.json();
-                if (!res.ok) throw new Error(extractApiError(data, "Delete failed."));
+                const data = await parseApiResponse(res, "Delete failed.");
                 closeModal();
                 showToast("Milestone deleted.");
-                openPortfolioDetail(projId);
+                renderWorkspaceTab(projId, "milestones");
             } catch (err) {
                 showToast(err.message, "err");
             }
@@ -1745,8 +2244,7 @@
             target.innerHTML = skeletonHtml(3);
             try {
                 const res = await apiRequest(url);
-                const data = await res.json();
-                if (!res.ok) throw new Error(extractApiError(data, "Unable to load report."));
+                const data = await parseApiResponse(res, "Unable to load report.");
                 const items = data.projects || [];
                 if (!items.length) {
                     target.innerHTML = '<div class="empty-state">No projects found.</div>';
@@ -1799,8 +2297,7 @@
             setReportButtonsDisabled(true);
             try {
                 const res = await apiRequest(BASE_URL + "/reports/employee-projects?" + params.toString());
-                const result = await res.json();
-                if (!res.ok) throw new Error(extractApiError(result, "Unable to load employee report."));
+                const result = await parseApiResponse(res, "Unable to load employee report.");
                 const gen = result.generated_at ? new Date(result.generated_at).toLocaleString() : "-";
                 container.innerHTML = '<p style="font-size:12px;color:var(--text-muted);">Generated: ' + escapeHTML(gen) + " | Employees found: " + escapeHTML(result.total_employees) + "</p>" +
                     (result.employees || []).map(renderEmployeeCard).join("");
@@ -1817,8 +2314,7 @@
             setReportButtonsDisabled(true);
             try {
                 const res = await apiRequest(BASE_URL + "/reports/overall");
-                const result = await res.json();
-                if (!res.ok) throw new Error(extractApiError(result, "Unable to load overall report."));
+                const result = await parseApiResponse(res, "Unable to load overall report.");
                 const cs = result.company_summary || {};
                 const gen = result.generated_at ? new Date(result.generated_at).toLocaleString() : "-";
                 const summary = "<p>Employees: " + escapeHTML(cs.total_employees) + " | With projects: " + escapeHTML(cs.employees_with_projects) +
@@ -1842,8 +2338,7 @@
             }
             try {
                 const res = await apiRequest(BASE_URL + "/auth/me");
-                if (!res.ok) throw new Error("Session expired.");
-                const user = await res.json();
+                const user = await parseApiResponse(res, "Session expired.");
                 document.getElementById("auth_screen").classList.add("hidden");
                 document.getElementById("app_shell").classList.remove("hidden");
                 document.getElementById("welcome_user").textContent = user.username;
