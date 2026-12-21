@@ -560,6 +560,101 @@
             color: var(--text);
         }
 
+        /* Risk Heatmap */
+        .risk-grid {
+            display: grid;
+            grid-template-columns: 96px repeat(3, minmax(90px, 1fr));
+            gap: 8px;
+            align-items: stretch;
+        }
+
+        .risk-axis-hdr {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 4px;
+        }
+
+        .risk-row-hdr {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding-right: 6px;
+        }
+
+        .risk-cell {
+            border: 2px solid transparent;
+            border-radius: 8px;
+            padding: 12px 8px;
+            text-align: center;
+            cursor: pointer;
+            font: inherit;
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+        }
+
+        .risk-cell.low {
+            background: #1b6e35;
+            color: #ffffff;
+        }
+
+        .risk-cell.medium {
+            background: #b45309;
+            color: #ffffff;
+        }
+
+        .risk-cell.high {
+            background: #b91c1c;
+            color: #ffffff;
+        }
+
+        .risk-cell.empty {
+            opacity: 0.45;
+        }
+
+        .risk-cell.selected {
+            border-color: var(--text);
+            box-shadow: 0 0 0 2px var(--primary);
+        }
+
+        [data-theme="dark"] .risk-cell.low {
+            background: #166534;
+            color: #f8fafc;
+        }
+
+        [data-theme="dark"] .risk-cell.medium {
+            background: #b45309;
+            color: #f8fafc;
+        }
+
+        [data-theme="dark"] .risk-cell.high {
+            background: #991b1b;
+            color: #f8fafc;
+        }
+
+        [data-theme="dark"] .risk-cell:hover:not(:disabled) {
+            filter: brightness(1.1);
+            color: #f8fafc;
+        }
+
+        @media (max-width: 640px) {
+            .risk-grid {
+                grid-template-columns: 72px repeat(3, minmax(72px, 1fr));
+                gap: 6px;
+            }
+        }
+
         .gantt-tooltip {
             position: fixed;
             z-index: 9999;
@@ -924,6 +1019,7 @@
                 Projects</button>
             <button type="button" class="nav-item" data-route="timeline" onclick="navigate('timeline')">Milestones &amp;
                 Timeline</button>
+            <button type="button" class="nav-item" data-route="risks" onclick="navigate('risks')">Risks</button>
             <div class="nav-group-label">Financial Management</div>
             <button type="button" class="nav-item" data-route="budgets" onclick="navigate('budgets')">Project
                 Budgets</button>
@@ -1208,6 +1304,35 @@
                     </div>
                 </section>
 
+                <!-- RISKS VIEW -->
+                <section id="view_risks" class="view hidden">
+                    <div class="card">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                            <div>
+                                <div class="breadcrumb">Project Management / Risks</div>
+                                <h1 style="margin: 0 0 4px 0; font-size: 22px;">Risk Heatmap</h1>
+                                <div style="color: var(--text-muted); font-size: 13px;">Severity vs likelihood matrix from recorded project risks</div>
+                            </div>
+                            <div class="toolbar no-print" style="margin:0;align-items:flex-end;">
+                                <div>
+                                    <label for="risk_status_filter">Status</label>
+                                    <select id="risk_status_filter" onchange="selectedRiskCell=null;renderRisksView()">
+                                        <option value="Open" selected>Open</option>
+                                        <option value="">All</option>
+                                        <option value="Mitigated">Mitigated</option>
+                                        <option value="Accepted">Accepted</option>
+                                        <option value="Closed">Closed</option>
+                                    </select>
+                                </div>
+                                <div style="flex:0 0 auto;">
+                                    <button type="button" class="secondary" onclick="loadRisksView()">Refresh</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="risks_body"></div>
+                    </div>
+                </section>
+
                 <!-- REPORTS VIEW -->
                 <section id="view_reports" class="view hidden">
                     <div class="card no-print">
@@ -1468,13 +1593,14 @@
         }
 
         // ===== ROUTING =====
-        const ROUTES = ["executive", "analytics", "portfolio", "projects", "timeline", "budgets", "expenses", "employees", "reports", "data-quality"];
+        const ROUTES = ["executive", "analytics", "portfolio", "projects", "timeline", "risks", "budgets", "expenses", "employees", "reports", "data-quality"];
         const ROUTE_TITLES = {
             "executive": "Executive Command Center",
             "analytics": "Workforce Analytics",
             "portfolio": "Portfolio Overview",
             "projects": "All Projects",
             "timeline": "Milestones & Timeline",
+            "risks": "Risks",
             "budgets": "Project Budgets",
             "expenses": "Expense Ledger",
             "employees": "Employee Directory",
@@ -1509,6 +1635,7 @@
             if (route === "projects") loadProjects();
             if (route === "portfolio") loadPortfolioSummary();
             if (route === "timeline") loadTimelineView();
+            if (route === "risks") loadRisksView();
             if (route === "budgets") loadBudgetsView();
             if (route === "expenses") loadExpenseLedger();
             if (route === "data-quality") loadDataQuality();
@@ -3095,6 +3222,124 @@
             } catch (err) {
                 body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + "</div>";
             }
+        }
+
+        // ===== RISK HEATMAP =====
+        let risksCache = [];
+        let selectedRiskCell = null;
+
+        function riskExposureBand(severity, likelihood) {
+            if (severity === "Critical" || (severity === "High" && likelihood === "High")) {
+                return { cls: "high", label: "High exposure" };
+            }
+            if ((severity === "High" && (likelihood === "Medium" || likelihood === "Low")) ||
+                (severity === "Medium" && (likelihood === "High" || likelihood === "Medium"))) {
+                return { cls: "medium", label: "Medium exposure" };
+            }
+            return { cls: "low", label: "Low exposure" };
+        }
+
+        function selectRiskCell(severity, likelihood) {
+            if (selectedRiskCell && selectedRiskCell.severity === severity && selectedRiskCell.likelihood === likelihood) {
+                selectedRiskCell = null;
+            } else {
+                selectedRiskCell = { severity, likelihood };
+            }
+            renderRisksView();
+        }
+
+        async function loadRisksView() {
+            const body = document.getElementById("risks_body");
+            if (!body) return;
+            body.innerHTML = skeletonHtml(4);
+            try {
+                const res = await apiRequest(BASE_URL + "/portfolio/risks");
+                const data = await parseApiResponse(res, "Failed to load risks.");
+                risksCache = data.risks || [];
+                selectedRiskCell = null;
+                renderRisksView();
+            } catch (err) {
+                body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + ' <button type="button" onclick="loadRisksView()">Retry</button></div>';
+            }
+        }
+
+        function renderRisksView() {
+            const body = document.getElementById("risks_body");
+            if (!body) return;
+            const statusFilter = document.getElementById("risk_status_filter") ? document.getElementById("risk_status_filter").value : "Open";
+            const filtered = risksCache.filter(r => !statusFilter || r.status === statusFilter);
+
+            if (!filtered.length) {
+                body.innerHTML = '<div class="empty-state">No ' + escapeHTML(statusFilter ? statusFilter.toLowerCase() + " " : "") + "risks found.</div>";
+                return;
+            }
+
+            const highCount = filtered.filter(r => riskExposureBand(r.severity, r.likelihood).cls === "high").length;
+            const projCount = new Set(filtered.map(r => r.proj_id)).size;
+            const statusWord = statusFilter ? statusFilter.toLowerCase() + " " : "";
+            const summary = filtered.length + " " + statusWord + "risk" + (filtered.length === 1 ? "" : "s") +
+                " across " + projCount + " project" + (projCount === 1 ? "" : "s") +
+                "; " + highCount + " " + (highCount === 1 ? "is" : "are") + " high exposure (Critical or High × High).";
+
+            const severities = ["Critical", "High", "Medium", "Low"];
+            const likelihoods = ["Low", "Medium", "High"];
+
+            let html = '<p class="plain-lead">' + escapeHTML(summary) + "</p>";
+            html += '<div class="gantt-legend">' +
+                '<span class="gantt-legend-item"><span class="gantt-swatch" style="background:#b91c1c;"></span>High exposure</span>' +
+                '<span class="gantt-legend-item"><span class="gantt-swatch" style="background:#b45309;"></span>Medium exposure</span>' +
+                '<span class="gantt-legend-item"><span class="gantt-swatch" style="background:#1b6e35;"></span>Low exposure</span>' +
+                '<span style="color:var(--text-muted);">Click a cell to list those risks.</span></div>';
+
+            html += '<div class="risk-grid">' +
+                '<div class="risk-axis-hdr">Severity \\ Likelihood</div>' +
+                likelihoods.map(l => '<div class="risk-axis-hdr">' + escapeHTML(l) + "</div>").join("");
+
+            severities.forEach(sev => {
+                html += '<div class="risk-row-hdr">' + escapeHTML(sev) + "</div>";
+                likelihoods.forEach(lik => {
+                    const count = filtered.filter(r => r.severity === sev && r.likelihood === lik).length;
+                    const band = riskExposureBand(sev, lik);
+                    const isSel = selectedRiskCell && selectedRiskCell.severity === sev && selectedRiskCell.likelihood === lik;
+                    html += '<button type="button" class="risk-cell ' + band.cls + (count === 0 ? " empty" : "") + (isSel ? " selected" : "") +
+                        '" onclick="selectRiskCell(\'' + sev + "','" + lik + '\')" aria-label="' + escapeHTML(sev + " severity, " + lik + " likelihood: " + count + " risks (" + band.label + ")") + '">' +
+                        '<span style="font-size:20px;font-weight:700;">' + escapeHTML(count) + "</span>" +
+                        '<span style="font-size:10px;opacity:0.9;">' + escapeHTML(band.label.replace(" exposure", "")) + "</span></button>";
+                });
+            });
+            html += "</div>";
+
+            const listRows = selectedRiskCell
+                ? filtered.filter(r => r.severity === selectedRiskCell.severity && r.likelihood === selectedRiskCell.likelihood)
+                : filtered;
+            const listTitle = selectedRiskCell
+                ? selectedRiskCell.severity + " severity × " + selectedRiskCell.likelihood + " likelihood (" + listRows.length + ")"
+                : "All matching risks (" + listRows.length + ")";
+
+            html += '<div class="card" style="margin-top:14px;">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">' +
+                '<h3 style="margin:0;">' + escapeHTML(listTitle) + "</h3>" +
+                (selectedRiskCell ? '<button type="button" class="secondary" onclick="selectedRiskCell=null;renderRisksView()">Clear selection</button>' : "") +
+                "</div>";
+
+            if (!listRows.length) {
+                html += '<div class="empty-state">No risks in this cell.</div>';
+            } else {
+                html += '<div class="table-wrap"><table><thead><tr><th>Project</th><th>Risk</th><th>Severity</th><th>Likelihood</th><th>Status</th><th>Mitigation</th></tr></thead><tbody>';
+                listRows.forEach(r => {
+                    const band = riskExposureBand(r.severity, r.likelihood);
+                    const bCls = band.cls === "high" ? "badge-err" : (band.cls === "medium" ? "badge-warn" : "badge-ok");
+                    html += '<tr><td><button type="button" class="link-btn" onclick="loadProjectDetails(' + Number(r.proj_id) + ',\'overview\')">' + escapeHTML(r.proj_name) + "</button></td>" +
+                        "<td>" + escapeHTML(r.title) + "</td>" +
+                        '<td><span class="badge ' + bCls + '">' + escapeHTML(r.severity) + "</span></td>" +
+                        "<td>" + escapeHTML(r.likelihood) + "</td>" +
+                        "<td>" + escapeHTML(r.status) + "</td>" +
+                        "<td>" + escapeHTML(r.mitigation || "-") + "</td></tr>";
+                });
+                html += "</tbody></table></div>";
+            }
+            html += "</div>";
+            body.innerHTML = html;
         }
 
         // ===== PLAN, EXPENSE & MILESTONE MODALS =====

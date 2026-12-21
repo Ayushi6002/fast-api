@@ -1086,4 +1086,52 @@ def build_router(get_current_user: Callable, get_connection: Callable) -> APIRou
             "projects": items,
         }
 
+    @router.get("/risks")
+    def list_risks(_user: dict = Depends(require_management)):
+        conn = get_connection()
+        try:
+            conn.read_only = True
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT r.proj_id, p.proj_name, r.risk_id, r.title,
+                           r.severity, r.likelihood, r.status, r.mitigation
+                    FROM project_risks r
+                    JOIN project p ON p.proj_id = r.proj_id
+                    ORDER BY
+                        CASE r.severity
+                            WHEN 'Critical' THEN 0
+                            WHEN 'High' THEN 1
+                            WHEN 'Medium' THEN 2
+                            ELSE 3
+                        END,
+                        CASE r.likelihood
+                            WHEN 'High' THEN 0
+                            WHEN 'Medium' THEN 1
+                            ELSE 2
+                        END,
+                        p.proj_name,
+                        r.risk_id
+                    """
+                )
+                rows = cur.fetchall()
+        finally:
+            conn.close()
+
+        return {
+            "risks": [
+                {
+                    "proj_id": r[0],
+                    "proj_name": r[1],
+                    "risk_id": r[2],
+                    "title": r[3],
+                    "severity": r[4],
+                    "likelihood": r[5],
+                    "status": r[6],
+                    "mitigation": r[7],
+                }
+                for r in rows
+            ]
+        }
+
     return router
