@@ -666,8 +666,10 @@
         <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
             <div class="brand">Workforce &amp; Portfolio</div>
             <div class="nav-group-label">Overview</div>
-            <button type="button" class="nav-item" data-route="analytics" onclick="navigate('analytics')">Executive
-                Dashboard</button>
+            <button type="button" class="nav-item" data-route="executive" onclick="navigate('executive')">Executive
+                Command Center</button>
+            <button type="button" class="nav-item" data-route="analytics" onclick="navigate('analytics')">Workforce
+                Analytics</button>
             <button type="button" class="nav-item" data-route="portfolio" onclick="navigate('portfolio')">Portfolio
                 Overview</button>
             <div class="nav-group-label">Project Management</div>
@@ -703,6 +705,30 @@
             </header>
 
             <main class="content">
+                <!-- EXECUTIVE COMMAND CENTER VIEW -->
+                <section id="view_executive" class="view hidden">
+                    <div class="card">
+                        <div
+                            style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                            <div>
+                                <div class="breadcrumb">Overview / Executive Command Center</div>
+                                <h1 style="margin: 0 0 4px 0; font-size: 22px;">Executive Command Center</h1>
+                                <div style="color: var(--text-muted); font-size: 13px;">What needs my attention today, and why?</div>
+                            </div>
+                            <div class="toolbar no-print" style="margin:0;align-items:flex-end;">
+                                <div>
+                                    <label for="exec_as_of">As Of</label>
+                                    <input type="date" id="exec_as_of">
+                                </div>
+                                <div style="flex:0 0 auto;">
+                                    <button type="button" id="refresh_executive_btn" onclick="loadExecutiveSummary()">Refresh</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="executive_body"></div>
+                    </div>
+                </section>
+
                 <!-- ANALYTICS VIEW -->
                 <section id="view_analytics" class="view hidden">
                     <div class="card">
@@ -983,6 +1009,9 @@
                     </div>
                 </section>
             </main>
+            <footer id="app_footer" style="padding:10px 24px;font-size:12px;color:var(--text-muted);border-top:1px solid var(--border);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                <span id="footer_data_source">Data source: checking...</span>
+            </footer>
         </div>
     </div>
 
@@ -1001,7 +1030,10 @@
         const BASE_URL = window.location.protocol === "file:" ? "http://127.0.0.1:8000" : window.location.origin;
         const CURRENCY_CODE = "INR";
         const LOCALE = "en-IN";
+        const MANAGEMENT_ROLES = ["admin", "management"];
         const salaryFormatter = new Intl.NumberFormat(LOCALE, { style: "currency", currency: CURRENCY_CODE, maximumFractionDigits: 0 });
+        const inrDisplayFormatter = new Intl.NumberFormat(LOCALE, { style: "currency", currency: CURRENCY_CODE, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        let dbHealthCache = null;
 
         let accessToken = sessionStorage.getItem("access_token");
         let showSalaries = false;
@@ -1220,9 +1252,10 @@
         }
 
         // ===== ROUTING =====
-        const ROUTES = ["analytics", "portfolio", "projects", "timeline", "budgets", "expenses", "employees", "reports", "data-quality"];
+        const ROUTES = ["executive", "analytics", "portfolio", "projects", "timeline", "budgets", "expenses", "employees", "reports", "data-quality"];
         const ROUTE_TITLES = {
-            "analytics": "Executive Dashboard",
+            "executive": "Executive Command Center",
+            "analytics": "Workforce Analytics",
             "portfolio": "Portfolio Overview",
             "projects": "All Projects",
             "timeline": "Milestones & Timeline",
@@ -1238,14 +1271,14 @@
         }
 
         function navigate(route) {
-            if (!ROUTES.includes(route)) route = "analytics";
+            if (!ROUTES.includes(route)) route = "executive";
             window.location.hash = "#/" + route;
             renderRoute(route);
             document.getElementById("sidebar").classList.remove("open");
         }
 
         function renderRoute(route) {
-            if (!ROUTES.includes(route)) route = "analytics";
+            if (!ROUTES.includes(route)) route = "executive";
             ROUTES.forEach(r => {
                 document.getElementById("view_" + r).classList.toggle("hidden", r !== route);
             });
@@ -1254,6 +1287,7 @@
             });
             document.getElementById("page_title").textContent = ROUTE_TITLES[route];
 
+            if (route === "executive") loadExecutiveSummary();
             if (route === "analytics") loadAnalytics();
             if (route === "employees") loadEmployees();
             if (route === "projects") loadProjects();
@@ -1269,6 +1303,208 @@
             const route = window.location.hash.replace(/^#\/?/, "");
             renderRoute(route);
         });
+
+        // ===== EXECUTIVE COMMAND CENTER =====
+        const HEALTH_COLORS = {
+            "On Track": "#1b6e35",
+            "At Risk": "#d97706",
+            "Delayed": "#b91c1c",
+            "Not enough data": "#64748b",
+            "On Hold": "#7c3aed",
+            "Completed": "#1f5f8b",
+            "Cancelled": "#94a3b8",
+            "Not planned": "#cbd5e1"
+        };
+
+        function fmtInrDisplay(val) {
+            if (val === null || val === undefined || val === "") return "Not configured";
+            return inrDisplayFormatter.format(Number(val));
+        }
+
+        async function loadDbHealthFooter() {
+            const el = document.getElementById("footer_data_source");
+            if (!el) return null;
+            try {
+                const res = await apiRequest(BASE_URL + "/health/db");
+                const data = await parseApiResponse(res, "Unable to inspect data source.");
+                dbHealthCache = data;
+                const demoBadge = data.database === "practice_demo" ? ' <span class="badge badge-warn">Demo dataset</span>' : "";
+                el.innerHTML = "Data source: <strong>" + escapeHTML(data.database) + "</strong>" + demoBadge;
+                return data;
+            } catch (err) {
+                el.textContent = "Data source: unavailable";
+                return null;
+            }
+        }
+
+        function openPortfolioWithFilter(statusFilter, sortBy, searchText = "") {
+            navigate("portfolio");
+            const sf = document.getElementById("pf_status_filter");
+            const ps = document.getElementById("pf_sort");
+            const q = document.getElementById("pf_search");
+            if (sf) sf.value = statusFilter || "";
+            if (ps) ps.value = sortBy || "proj_name";
+            if (q) q.value = searchText || "";
+            if (portfolioCache && portfolioCache.length) renderPortfolioTable();
+        }
+
+        function renderHealthDonutSvg(counts, total) {
+            const entries = Object.entries(counts || {}).filter(([, c]) => c > 0);
+            if (!entries.length || !total) {
+                return '<div class="empty-state">No projects to display.</div>';
+            }
+            const r = 54, cx = 70, cy = 70, circ = 2 * Math.PI * r;
+            let offset = 0;
+            let circles = "";
+            let legend = '<div style="display:flex;flex-direction:column;gap:6px;font-size:13px;min-width:190px;">';
+            entries.forEach(([label, count]) => {
+                const frac = count / total;
+                const dash = frac * circ;
+                const color = HEALTH_COLORS[label] || "#64748b";
+                const pctText = (frac * 100).toFixed(1) + "%";
+                const mappedStatus = ["Completed", "Cancelled", "On Hold", "Not planned"].includes(label) ? label : "Active";
+                circles += '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + color +
+                    '" stroke-width="22" stroke-dasharray="' + dash + " " + circ + '" stroke-dashoffset="' + (-offset) +
+                    '" style="cursor:pointer;" onclick="openPortfolioWithFilter(\'' + escapeHTML(mappedStatus) + '\',\'proj_name\')">' +
+                    "<title>" + escapeHTML(label + ": " + count + " (" + pctText + ")") + "</title></circle>";
+                offset += dash;
+                legend += '<button type="button" class="link-btn" style="display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;color:inherit;text-decoration:none;" ' +
+                    'onclick="openPortfolioWithFilter(\'' + escapeHTML(mappedStatus) + '\',\'proj_name\')">' +
+                    '<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:' + color + ';margin-right:6px;"></span>' +
+                    escapeHTML(label) + "</span><strong>" + escapeHTML(count) + " (" + escapeHTML(pctText) + ")</strong></button>";
+            });
+            legend += "</div>";
+            return '<div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;">' +
+                '<svg viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="Project Health Distribution">' +
+                '<g transform="rotate(-90 70 70)">' + circles + "</g>" +
+                '<text x="70" y="68" text-anchor="middle" font-size="18" font-weight="700" fill="currentColor">' + escapeHTML(total) + "</text>" +
+                '<text x="70" y="84" text-anchor="middle" font-size="10" fill="currentColor">projects</text>' +
+                "</svg>" + legend + "</div>";
+        }
+
+        async function loadExecutiveSummary() {
+            const body = document.getElementById("executive_body");
+            if (!body) return;
+            body.innerHTML = skeletonHtml(5);
+            const asOfInput = document.getElementById("exec_as_of");
+            const qs = asOfInput && asOfInput.value ? "?as_of=" + encodeURIComponent(asOfInput.value) : "";
+            try {
+                const res = await apiRequest(BASE_URL + "/executive/summary" + qs);
+                const data = await parseApiResponse(res, "Unable to load executive summary.");
+                loadDbHealthFooter();
+
+                const co = data.company_overview || {};
+                const ph = data.project_health || {};
+                const counts = ph.counts || {};
+                const fin = data.financial_overview || {};
+                const del = data.delivery_overview || {};
+                const due = del.deadlines_due || {};
+                const wf = data.workforce_overview || {};
+                const alerts = data.management_alerts || [];
+                const insights = data.executive_insights || [];
+
+                if (asOfInput && !asOfInput.value && data.as_of) {
+                    asOfInput.value = data.as_of;
+                }
+
+                if (!co.total_projects) {
+                    body.innerHTML = '<div class="empty-state">No projects are recorded yet as of ' + escapeHTML(data.as_of || "") + ". Create a project and plan to see executive metrics.</div>";
+                    return;
+                }
+
+                // 1) KPI cards (clickable to Portfolio Overview with closest existing filter)
+                const kpis = [
+                    ["Total Projects", co.total_projects, "", "proj_name"],
+                    ["On Track", counts["On Track"] ?? 0, "Active", "proj_name"],
+                    ["At Risk", counts["At Risk"] ?? 0, "Active", "util_desc"],
+                    ["Delayed", counts["Delayed"] ?? 0, "Active", "deadline"],
+                    ["Completed", counts["Completed"] ?? 0, "Completed", "proj_name"],
+                    ["Approved Budget", fmtInrDisplay(fin.total_approved_budget), "", "bac_desc"],
+                    ["Actual Spend", fmtInrDisplay(fin.total_actual_expenditure), "", "ac_desc"],
+                    ["Remaining", fin.total_remaining_budget !== null ? fmtInrDisplay(fin.total_remaining_budget) : "Not configured", "", "bac_desc"],
+                    ["Over-Budget", fin.over_budget_count ?? 0, "", "util_desc"],
+                    ["Utilization", fin.portfolio_utilization_pct !== null ? fin.portfolio_utilization_pct + "%" : "Not configured", "", "util_desc"]
+                ];
+                let html = '<div class="kpi-grid">' + kpis.map(([lbl, val, st, srt]) =>
+                    '<button type="button" class="kpi-card" style="text-align:left;cursor:pointer;background:var(--surface);border:1px solid var(--border);font:inherit;color:inherit;" ' +
+                    'onclick="openPortfolioWithFilter(\'' + st + '\',\'' + srt + '\')">' +
+                    '<div class="kpi-label">' + escapeHTML(lbl) + '</div><div class="kpi-value">' + escapeHTML(val) + "</div></button>"
+                ).join("") + "</div>";
+
+                // 2) Needs Management Attention
+                html += '<div class="card" style="margin-top:14px;border-left:4px solid var(--warning);">' +
+                    '<h3 style="margin-top:0;">Needs Management Attention (' + escapeHTML(alerts.length) + ")</h3>";
+                if (!alerts.length) {
+                    html += '<div class="empty-state">No active alerts as of ' + escapeHTML(data.as_of) + ".</div>";
+                } else {
+                    html += '<div class="table-wrap"><table><thead><tr><th>Severity</th><th>Project</th><th>Reason</th><th>Metric</th><th>Recommended Action</th><th>Open</th></tr></thead><tbody>';
+                    alerts.slice(0, 15).forEach(a => {
+                        const sevCls = a.severity === "Critical" ? "badge-err" : (a.severity === "High" || a.severity === "Medium" ? "badge-warn" : "");
+                        const actionCell = a.link_type === "project"
+                            ? '<button type="button" class="secondary" onclick="loadProjectDetails(' + Number(a.proj_id) + ',\'overview\')">Open</button>'
+                            : '<span style="color:var(--text-muted);font-size:12px;">No plan</span>';
+                        html += '<tr><td><span class="badge ' + sevCls + '">' + escapeHTML(a.severity) + "</span></td><td><strong>" +
+                            escapeHTML(a.proj_name) + "</strong></td><td>" + escapeHTML(a.reason) + "</td><td>" +
+                            escapeHTML(a.metric) + "</td><td>" + escapeHTML(a.recommended_action) + "</td><td>" + actionCell + "</td></tr>";
+                    });
+                    html += "</tbody></table></div>";
+                }
+                html += "</div>";
+
+                // 3) Executive Insights
+                html += '<div class="card" style="margin-top:14px;"><h3 style="margin-top:0;">Executive Insights</h3>' +
+                    '<ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.6;">' +
+                    insights.map(i => "<li>" + escapeHTML(i.statement) + "</li>").join("") +
+                    "</ul></div>";
+
+                // 4) Health Donut + 5) Budget vs Actual & Deadlines Due
+                const budgetChartItems = [
+                    { label: "Approved Budget", value: Number(fin.total_approved_budget || 0) },
+                    { label: "Actual Spend", value: Number(fin.total_actual_expenditure || 0) }
+                ];
+                html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px;">';
+                html += '<div class="card"><h3 style="margin-top:0;">Project Health</h3>' + renderHealthDonutSvg(counts, co.total_projects) + "</div>";
+                html += '<div class="card"><h3 style="margin-top:0;">Budget vs Actual Spend</h3>' +
+                    renderBarChartSvg(budgetChartItems, "label", "value", "#1f5f8b", "Budget vs Actual Spend") +
+                    '<p style="font-size:12px;color:var(--text-muted);margin:8px 0 0 0;">Configured: ' + escapeHTML(fin.configured_budget_project_count) +
+                    " | Not configured: " + escapeHTML(fin.not_configured_budget_project_count) +
+                    " | Not reported: " + escapeHTML(fin.cost_tracking_not_started_count) +
+                    " | Confirmed ₹0: " + escapeHTML(fin.confirmed_zero_spend_count) + "</p></div>";
+                html += "</div>";
+
+                // Deadlines due in 7/15/30 days + 6) Workforce panel
+                html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px;">';
+                html += '<div class="card"><h3 style="margin-top:0;">Deadlines &amp; Delivery</h3><div class="kpi-grid">' + [
+                    ["Overdue Projects", due.overdue_projects ?? 0],
+                    ["Due in 7 Days", due.next_7_days ?? 0],
+                    ["Due in 15 Days", due.next_15_days ?? 0],
+                    ["Due in 30 Days", due.next_30_days ?? 0],
+                    ["Overdue Milestones", del.overdue_milestones_total ?? 0],
+                    ["Open High Risks", del.unresolved_high_risks_total ?? 0]
+                ].map(([l, v]) => '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value" style="font-size:18px;">' + escapeHTML(v) + "</div></div>").join("") + "</div></div>";
+
+                html += '<div class="card"><h3 style="margin-top:0;">Workforce Capacity</h3><div class="kpi-grid">' + [
+                    ["Total Headcount", wf.total_employee_count ?? 0],
+                    ["Active Employees", wf.active_employee_count ?? 0],
+                    ["Assigned Employees", wf.assigned_employee_count ?? 0],
+                    ["Assignments", wf.assignment_count ?? 0],
+                    ["Required Headcount", wf.required_headcount_total ?? 0],
+                    ["Total FTE", wf.total_fte ?? "0.00"],
+                    ["Utilization", wf.utilization_pct !== null ? wf.utilization_pct + "%" : "Not configured"]
+                ].map(([l, v]) => '<div class="kpi-card"><div class="kpi-label">' + escapeHTML(l) + '</div><div class="kpi-value" style="font-size:18px;">' + escapeHTML(v) + "</div></div>").join("") + "</div></div>";
+                html += "</div>";
+
+                body.innerHTML = html;
+            } catch (err) {
+                const dbh = await loadDbHealthFooter();
+                let msg = err.message;
+                if (dbh && dbh.portfolio_schema_ready === false) {
+                    msg = "This database has no portfolio data (schema not ready). Active database: " + dbh.database + ".";
+                }
+                body.innerHTML = '<div class="error-state">' + escapeHTML(msg) +
+                    ' <button type="button" onclick="loadExecutiveSummary()">Retry</button></div>';
+            }
+        }
 
         // ===== ANALYTICS & DATA QUALITY =====
         function renderBarChartSvg(items, labelKey, valueKey, color, chartId) {
@@ -1843,7 +2079,7 @@
                 }
 
                 html += '<div class="ws-tabs" role="tablist">' +
-                    [["overview", "Overview"], ["financials", "Financials"], ["milestones", "Milestones"], ["evm", "EVM Analytics"]].map(([k, lbl]) =>
+                    [["overview", "Overview"], ["financials", "Financials"], ["milestones", "Milestones"], ["evm", "Advanced Project Analytics"]].map(([k, lbl]) =>
                         '<button type="button" class="ws-tab' + (activeWorkspaceTab === k ? " active" : "") + '" onclick="switchWorkspaceTab(' + Number(projId) + ',\'' + k + '\')">' + lbl + "</button>"
                     ).join("") + "</div>";
                 html += '<div id="ws_tab_body">' + skeletonHtml(4) + "</div>";
@@ -1980,7 +2216,7 @@
             const reasons = evmData.unavailable_reasons || {};
             const fmtVarColor = v => v === null ? "" : (Number(v) < 0 ? "color:var(--danger);" : "color:var(--success);");
             const fmtIdxColor = v => v === null ? "" : (Number(v) < 0.9 ? "color:var(--danger);" : (Number(v) >= 1 ? "color:var(--success);" : "color:var(--warning);"));
-            let html = '<h3 style="margin-top:0;">Earned Value Management (as of ' + escapeHTML(evmData.as_of) + ")</h3>";
+            let html = '<h3 style="margin-top:0;">Advanced Project Analytics — Earned Value Management (as of ' + escapeHTML(evmData.as_of) + ")</h3>";
             html += '<div class="kpi-grid">' + [
                 ["BAC", evm.bac !== null ? fmtMoney(evm.bac) : "Not configured", "Approved project budget", ""],
                 ["PV", evm.pv !== null ? fmtMoney(evm.pv) : "Unavailable", "PV = BAC × Planned Progress", ""],
@@ -2403,7 +2639,9 @@
                 document.getElementById("auth_screen").classList.add("hidden");
                 document.getElementById("app_shell").classList.remove("hidden");
                 document.getElementById("welcome_user").textContent = user.username;
-                const route = window.location.hash.replace(/^#\/?/, "") || "analytics";
+                const defaultRoute = (!user.role || MANAGEMENT_ROLES.includes(user.role)) ? "executive" : "employees";
+                const route = window.location.hash.replace(/^#\/?/, "") || defaultRoute;
+                loadDbHealthFooter();
                 renderRoute(route);
             } catch (err) {
                 logoutUser();
