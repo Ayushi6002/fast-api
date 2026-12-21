@@ -55,6 +55,14 @@ def _money_str(val: Decimal | int) -> str:
     return str(Decimal(str(val)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+def _plural_is(count: int) -> str:
+    return "is" if count == 1 else "are"
+
+
+def _plural_word(count: int, singular: str, plural: str | None = None) -> str:
+    return singular if count == 1 else (plural or singular + "s")
+
+
 def _build_alerts(
     projects: list[dict],
     as_of: date,
@@ -71,6 +79,7 @@ def _build_alerts(
         reason: str,
         metric: str,
         recommended_action: str,
+        link_type: str = "project",
     ) -> None:
         raw_alerts.append(
             (
@@ -86,7 +95,7 @@ def _build_alerts(
                     "reason": reason,
                     "metric": metric,
                     "recommended_action": recommended_action,
-                    "link": f"/portfolio/plans/{proj_id}",
+                    "link_type": link_type,
                 },
             )
         )
@@ -105,8 +114,8 @@ def _build_alerts(
                 pid,
                 pname,
                 "over_budget",
-                f"{pname} has spent more than its approved budget by {portfolio_config.CURRENCY_SYMBOL}{p['over_budget_amount']}.",
-                f"Over by {portfolio_config.CURRENCY_SYMBOL}{p['over_budget_amount']}",
+                f"{pname} has spent more than its approved budget by {portfolio_config.format_inr(p['over_budget_amount'])}.",
+                f"Over by {portfolio_config.format_inr(p['over_budget_amount'])}",
                 "Review recent expenses and either pause discretionary spend or approve a budget revision.",
             )
         elif (
@@ -201,6 +210,7 @@ def _build_alerts(
                 f"{pname} has no project plan yet.",
                 "Not planned",
                 "Create a project plan with status, budget, and timeline dates.",
+                link_type="no_plan",
             )
         elif active_delivery and not p["cost_tracking_started"]:
             add_alert(
@@ -239,18 +249,23 @@ def _build_insights(
         ]
 
     counts = project_health["counts"]
+    on_track = counts["On Track"]
+    at_risk = counts["At Risk"]
+    delayed = counts["Delayed"]
+    insufficient = counts["Not enough data"]
     insights.append(
         {
             "category": "health",
             "statement": (
-                f"Of {total} project(s), {counts['On Track']} are On Track, "
-                f"{counts['At Risk']} are At Risk, {counts['Delayed']} are Delayed, "
-                f"and {counts['Not enough data']} do not have enough data yet."
+                f"Of {total} {_plural_word(total, 'project')}, "
+                f"{on_track} {_plural_is(on_track)} On Track, "
+                f"{at_risk} {_plural_is(at_risk)} At Risk, "
+                f"{delayed} {_plural_is(delayed)} Delayed, "
+                f"and {insufficient} {_plural_word(insufficient, 'does', 'do')} not have enough data yet."
             ),
         }
     )
 
-    sym = portfolio_config.CURRENCY_SYMBOL
     if financial_overview["configured_budget_project_count"] == 0:
         insights.append(
             {
@@ -260,26 +275,31 @@ def _build_insights(
         )
     else:
         over_cnt = financial_overview["over_budget_count"]
+        rec_cnt = financial_overview["recorded_spend_count"]
+        unrep_cnt = financial_overview["cost_tracking_not_started_count"]
         insights.append(
             {
                 "category": "finance",
                 "statement": (
-                    f"Total approved budget is {sym}{financial_overview['total_approved_budget']} "
-                    f"with {sym}{financial_overview['total_actual_expenditure']} recorded spend "
-                    f"across {financial_overview['recorded_spend_count']} project(s); "
-                    f"{over_cnt} project(s) are over budget and "
-                    f"{financial_overview['cost_tracking_not_started_count']} have not started cost tracking."
+                    f"Total approved budget is {portfolio_config.format_inr(financial_overview['total_approved_budget'])} "
+                    f"with {portfolio_config.format_inr(financial_overview['total_actual_expenditure'])} recorded spend "
+                    f"across {rec_cnt} {_plural_word(rec_cnt, 'project')}; "
+                    f"{over_cnt} {_plural_word(over_cnt, 'project')} {_plural_is(over_cnt)} over budget and "
+                    f"{unrep_cnt} {_plural_word(unrep_cnt, 'has', 'have')} not started cost tracking."
                 ),
             }
         )
 
+    overdue_ms = delivery_overview["overdue_milestones_total"]
+    due_7 = delivery_overview["deadlines_due"]["next_7_days"]
+    due_30 = delivery_overview["deadlines_due"]["next_30_days"]
     insights.append(
         {
             "category": "delivery",
             "statement": (
-                f"{delivery_overview['overdue_milestones_total']} milestone(s) are overdue as of {as_of.isoformat()}, "
-                f"and {delivery_overview['deadlines_due']['next_7_days']} project deadline(s) fall due in the next 7 days "
-                f"({delivery_overview['deadlines_due']['next_30_days']} in 30 days)."
+                f"{overdue_ms} {_plural_word(overdue_ms, 'milestone')} {_plural_is(overdue_ms)} overdue as of {as_of.isoformat()}, "
+                f"and {due_7} project {_plural_word(due_7, 'deadline')} {_plural_word(due_7, 'falls', 'fall')} due in the next 7 days "
+                f"({due_30} in 30 days)."
             ),
         }
     )
@@ -292,12 +312,16 @@ def _build_insights(
             }
         )
     else:
+        assigned_cnt = workforce_overview["assigned_employee_count"]
+        active_cnt = workforce_overview["active_employee_count"]
+        asg_cnt = workforce_overview["assignment_count"]
         insights.append(
             {
                 "category": "workforce",
                 "statement": (
-                    f"{workforce_overview['assigned_employee_count']} of {workforce_overview['active_employee_count']} "
-                    f"active employee(s) hold project assignments ({workforce_overview['assignment_count']} assignments, "
+                    f"{assigned_cnt} of {active_cnt} active {_plural_word(active_cnt, 'employee')} "
+                    f"{_plural_word(assigned_cnt, 'holds', 'hold')} project assignments "
+                    f"({asg_cnt} {_plural_word(asg_cnt, 'assignment')}, "
                     f"{workforce_overview['total_fte']} FTE, {workforce_overview['utilization_pct']}% utilization)."
                 ),
             }
@@ -310,7 +334,9 @@ def compute_executive_summary(conn, as_of: date) -> dict:
     """Compute the full executive command center summary in a constant number of SQL queries."""
     conn.read_only = True
     unresolved_statuses = tuple(sorted(portfolio_config.UNRESOLVED_RISK_STATUSES))
-    high_severities = tuple(sorted(portfolio_config.HIGH_EXPOSURE_RISK_SEVERITIES))
+    crit_sev = portfolio_config.CRITICAL_RISK_SEVERITY
+    high_sev = portfolio_config.HIGH_RISK_SEVERITY
+    high_lik = portfolio_config.HIGH_RISK_LIKELIHOOD
 
     with conn.cursor() as cur:
         # Query 1: Projects + plans + separate per-table subqueries (zero join fan-out)
@@ -359,7 +385,10 @@ def compute_executive_summary(conn, as_of: date) -> dict:
             LEFT JOIN (
                 SELECT
                     proj_id,
-                    COUNT(*) FILTER (WHERE status = ANY(%s) AND severity = ANY(%s)) AS unresolved_high_risk_count,
+                    COUNT(*) FILTER (
+                        WHERE status = ANY(%s)
+                          AND (severity = %s OR (severity = %s AND likelihood = %s))
+                    ) AS unresolved_high_risk_count,
                     COUNT(*) FILTER (WHERE status = ANY(%s)) AS open_risk_count
                 FROM project_risks
                 GROUP BY proj_id
@@ -371,7 +400,7 @@ def compute_executive_summary(conn, as_of: date) -> dict:
             ) dch ON dch.proj_id = p.proj_id
             ORDER BY p.proj_id
             """,
-            (list(unresolved_statuses), list(high_severities), list(unresolved_statuses)),
+            (list(unresolved_statuses), crit_sev, high_sev, high_lik, list(unresolved_statuses)),
         )
         project_rows = cur.fetchall()
 
@@ -659,9 +688,16 @@ def compute_executive_summary(conn, as_of: date) -> dict:
         },
     }
 
+    total_remaining = (
+        _money_str(total_bac - total_actual)
+        if configured_budget_count > 0
+        else None
+    )
+
     financial_overview = {
         "total_approved_budget": _money_str(total_bac),
         "total_actual_expenditure": _money_str(total_actual),
+        "total_remaining_budget": total_remaining,
         "portfolio_utilization_pct": portfolio_util_pct,
         "configured_budget_project_count": configured_budget_count,
         "not_configured_budget_project_count": not_configured_budget_count,

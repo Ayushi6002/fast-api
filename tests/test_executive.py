@@ -413,3 +413,101 @@ def test_constant_query_count_5_vs_50_projects(client, headers, monkeypatch):
     sql("TRUNCATE project RESTART IDENTITY CASCADE")
     count_50 = count_queries(50)
     assert count_5 == count_50, f"Query count grew with project count: 5->{count_5}, 50->{count_50}"
+
+
+def test_format_inr_and_s1_review_items(client, headers):
+    # (d) Indian grouping formatter
+    assert portfolio_config.format_inr(Decimal("100000.00")) == "₹1,00,000.00"
+    assert portfolio_config.format_inr(Decimal("12345678.5")) == "₹1,23,45,678.50"
+    assert portfolio_config.format_inr(Decimal("-2500.50")) == "-₹2,500.50"
+    assert portfolio_config.format_inr(Decimal("500")) == "₹500.00"
+    assert portfolio_config.format_inr(None) == "Not configured"
+
+    # (a) & (b) Risk exposure: Open only; Critical OR (High AND High)
+    p_safe = _create_project(client, headers, "Safe Risk Project")
+    p_high_med = _create_project(client, headers, "High Med Risk")
+    p_high_high = _create_project(client, headers, "High High Risk")
+    p_crit_low = _create_project(client, headers, "Critical Low Risk")
+    p_accepted = _create_project(client, headers, "Accepted Critical Risk")
+    p_unplanned = _create_project(client, headers, "No Plan Project")
+
+    for pid in (p_safe, p_high_med, p_high_high, p_crit_low, p_accepted):
+        _create_plan(
+            client,
+            headers,
+            pid,
+            status="Active",
+            bac="100000.00",
+            planned_start_date="2026-06-01",
+            original_end_date="2026-08-01",
+        )
+        client.post(
+            f"/portfolio/plans/{pid}/milestones",
+            headers=headers,
+            json={
+                "title": "M1",
+                "status": "In Progress",
+                "weight": "1.00",
+                "planned_start": "2026-06-01",
+                "planned_end": "2026-08-01",
+                "completion_pct": "25.00",
+            },
+        )
+
+    # High + Medium (Open) -> must NOT count
+    sql(
+        "INSERT INTO project_risks (proj_id, title, severity, likelihood, status) VALUES (%s, 'R1', 'High', 'Medium', 'Open')",
+        (p_high_med,),
+    )
+    # High + High (Open) -> MUST count
+    sql(
+        "INSERT INTO project_risks (proj_id, title, severity, likelihood, status) VALUES (%s, 'R2', 'High', 'High', 'Open')",
+        (p_high_high,),
+    )
+    # Critical + Low (Open) -> MUST count
+    sql(
+        "INSERT INTO project_risks (proj_id, title, severity, likelihood, status) VALUES (%s, 'R3', 'Critical', 'Low', 'Open')",
+        (p_crit_low,),
+    )
+    # Critical + High (Accepted) -> must NOT count (only Open is unresolved)
+    sql(
+        "INSERT INTO project_risks (proj_id, title, severity, likelihood, status) VALUES (%s, 'R4', 'Critical', 'High', 'Accepted')",
+        (p_accepted,),
+    )
+
+    r = client.get("/executive/summary?as_of=2026-06-15", headers=headers)
+    assert r.status_code == 200
+    body = r.json()
+    _assert_no_floats(body)
+
+    by_id = {p["proj_id"]: p for p in body["projects"]}
+    assert by_id[p_safe]["unresolved_high_risk_count"] == 0
+    assert by_id[p_high_med]["unresolved_high_risk_count"] == 0
+    assert by_id[p_high_med]["health"] == "On Track"
+    assert by_id[p_high_high]["unresolved_high_risk_count"] == 1
+    assert by_id[p_high_high]["health"] == "At Risk"
+    assert by_id[p_crit_low]["unresolved_high_risk_count"] == 1
+    assert by_id[p_crit_low]["health"] == "At Risk"
+    assert by_id[p_accepted]["unresolved_high_risk_count"] == 0
+    assert by_id[p_accepted]["open_risk_count"] == 0
+
+    # (c) Alert link_type (no bare API link path)
+    alerts = body["management_alerts"]
+    unplanned_alerts = [a for a in alerts if a["proj_id"] == p_unplanned]
+    assert len(unplanned_alerts) == 1
+    assert unplanned_alerts[0]["link_type"] == "no_plan"
+    assert "link" not in unplanned_alerts[0]
+
+    risk_alerts = [a for a in alerts if a["code"] == "high_exposure_risk"]
+    assert {a["proj_id"] for a in risk_alerts} == {p_high_high, p_crit_low}
+    assert all(a["link_type"] == "project" and "link" not in a for a in risk_alerts)
+
+    # (d) & (e) Insight Indian grouping + plural/verb grammar
+    insights = {i["category"]: i["statement"] for i in body["executive_insights"]}
+    assert "₹5,00,000.00" in insights["finance"]
+    assert "0 projects are over budget" in insights["finance"]
+    assert "0 milestones are overdue" in insights["delivery"]
+    assert "2 are At Risk" in insights["health"]
+    assert "0 is Delayed" not in insights["health"]
+    assert body["financial_overview"]["total_remaining_budget"] == "500000.00"
+
