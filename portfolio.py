@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 import portfolio_config
 from portfolio_config import PLAN_STATUSES
 from project_metrics import calculate_budget_metrics, calculate_evm, calculate_milestone_progress
+import snapshots as snapshot_service
 
 MilestoneStatus = Literal["Not Started", "In Progress", "Completed", "Blocked"]
 
@@ -1085,6 +1086,28 @@ def build_router(get_current_user: Callable, get_connection: Callable) -> APIRou
             },
             "projects": items,
         }
+
+    @router.get("/plans/{proj_id}/snapshots")
+    def list_project_snapshots(proj_id: int, _user: dict = Depends(require_management)):
+        conn = get_connection()
+        try:
+            conn.read_only = True
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1 FROM project WHERE proj_id = %s", (proj_id,))
+                if not cur.fetchone():
+                    raise HTTPException(status_code=404, detail="Project not found")
+            available, rows = snapshot_service.get_project_snapshots(conn, proj_id)
+            return {
+                "proj_id": proj_id,
+                "snapshots_available": available,
+                "thresholds": {
+                    "cpi_warn": str(portfolio_config.CPI_WARN_THRESHOLD),
+                    "spi_warn": str(portfolio_config.SPI_WARN_THRESHOLD),
+                },
+                "snapshots": rows,
+            }
+        finally:
+            conn.close()
 
     @router.get("/risks")
     def list_risks(_user: dict = Depends(require_management)):

@@ -2705,13 +2705,15 @@
                     const execProj = executiveProjectsCache.find(x => x.proj_id === projId);
                     const mgr = (portfolioCache.find(x => x.proj_id === projId) || {}).manager_name || (execProj && execProj.manager_name) || (p.manager_id ? "Employee #" + p.manager_id : "-");
 
-                    const [progData, evmRes, msRes] = await Promise.all([
+                    const [progData, evmRes, msRes, snapRes] = await Promise.all([
                         loadProjectProgress(projId, asOf),
                         apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/evm?as_of=" + encodeURIComponent(asOf)),
-                        apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/milestones?as_of=" + encodeURIComponent(asOf))
+                        apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/milestones?as_of=" + encodeURIComponent(asOf)),
+                        apiRequest(BASE_URL + "/portfolio/plans/" + projId + "/snapshots")
                     ]);
                     const evmData = await parseApiResponse(evmRes, "Failed to load forecast.");
                     const msData = await parseApiResponse(msRes, "Failed to load milestones.");
+                    const snapData = snapRes.ok ? await snapRes.json() : { snapshots_available: false, snapshots: [] };
                     const evm = evmData.evm || {};
                     const b = evmData.budget || {};
                     const reasons = evmData.unavailable_reasons || {};
@@ -2760,6 +2762,9 @@
 
                     // Forecast Panel
                     ovHtml += '<div class="card" style="margin-top:12px;">' + renderForecastPanelHtml(evmData, p.current_end_date) + "</div>";
+
+                    // Weekly Snapshot Trends
+                    ovHtml += '<div class="card" style="margin-top:12px;">' + renderProjectTrendsHtml(snapData) + "</div>";
 
                     ovHtml += "<p style=\"margin-top:12px;\"><strong>Description:</strong> " + escapeHTML(p.description || "No description provided.") + "</p>";
                     body.innerHTML = ovHtml;
@@ -2948,6 +2953,141 @@
                 }
                 html += '<div class="gantt-row"><div class="gantt-ms-title">' + escapeHTML(m.title) + "</div>" + track + '<div style="text-align:right;white-space:nowrap;">' + pctStr + "</div></div>";
             });
+            return html;
+        }
+
+        function renderTrendSeriesSvg(title, snapshots, seriesDefs, refLine) {
+            // Leave visible gaps for null values AND missing weeks; never convert null to 0.
+            const width = 420, height = 150, padL = 44, padR = 16, padT = 18, padB = 26;
+            const plotW = width - padL - padR;
+            const plotH = height - padT - padB;
+
+            const allVals = [];
+            seriesDefs.forEach(s => {
+                snapshots.forEach(row => {
+                    const raw = row[s.key];
+                    if (raw !== null && raw !== undefined) allVals.push(Number(raw));
+                });
+            });
+            if (refLine !== null && refLine !== undefined) allVals.push(Number(refLine));
+
+            if (!allVals.length) {
+                return '<div class="card" style="padding:10px;"><strong style="font-size:12px;">' + escapeHTML(title) +
+                    '</strong><div class="empty-state" style="margin-top:8px;">Not reported yet.</div></div>';
+            }
+
+            let minV = Math.min(...allVals);
+            let maxV = Math.max(...allVals);
+            if (minV === maxV) {
+                minV = Math.max(0, minV - 1);
+                maxV = maxV + 1;
+            }
+            const vSpan = maxV - minV;
+
+            const weekMs = snapshots.map(r => _parseDateMs(r.week_start));
+            const minT = Math.min(...weekMs);
+            const maxT = Math.max(...weekMs);
+            const tSpan = maxT - minT;
+            const xOf = idx => tSpan === 0 ? (padL + plotW / 2) : (padL + ((weekMs[idx] - minT) / tSpan) * plotW);
+            const yOf = val => padT + plotH - ((val - minV) / vSpan) * plotH;
+
+            let svg = '<svg viewBox="0 0 ' + width + " " + height + '" width="100%" role="img" aria-label="' + escapeHTML(title) + '">';
+            // Axes
+            svg += '<line x1="' + padL + '" y1="' + padT + '" x2="' + padL + '" y2="' + (padT + plotH) + '" stroke="var(--border)" />';
+            svg += '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (padL + plotW) + '" y2="' + (padT + plotH) + '" stroke="var(--border)" />';
+            svg += '<text x="' + (padL - 6) + '" y="' + (padT + 4) + '" font-size="9" text-anchor="end" fill="currentColor">' + escapeHTML(maxV.toFixed(maxV >= 100 ? 0 : 2)) + "</text>";
+            svg += '<text x="' + (padL - 6) + '" y="' + (padT + plotH) + '" font-size="9" text-anchor="end" fill="currentColor">' + escapeHTML(minV.toFixed(minV >= 100 ? 0 : 2)) + "</text>";
+
+            // Reference line (e.g. SPI/CPI 0.95)
+            if (refLine !== null && refLine !== undefined) {
+                const ry = yOf(Number(refLine));
+                svg += '<line x1="' + padL + '" y1="' + ry.toFixed(1) + '" x2="' + (padL + plotW) + '" y2="' + ry.toFixed(1) +
+                    '" stroke="var(--danger)" stroke-dasharray="4 3" opacity="0.7" />';
+                svg += '<text x="' + (padL + plotW) + '" y="' + (ry - 3).toFixed(1) + '" font-size="9" text-anchor="end" fill="var(--danger)">' + escapeHTML(String(refLine)) + "</text>";
+            }
+
+            const ONE_WEEK_MS = 7 * 86400000;
+            seriesDefs.forEach(s => {
+                let d = "";
+                let prevIdx = null;
+                let dots = "";
+                snapshots.forEach((row, idx) => {
+                    const raw = row[s.key];
+                    if (raw === null || raw === undefined) {
+                        prevIdx = null;
+                        return;
+                    }
+                    const val = Number(raw);
+                    const x = xOf(idx);
+                    const y = yOf(val);
+                    const weekGap = prevIdx !== null && (weekMs[idx] - weekMs[prevIdx]) > (ONE_WEEK_MS + 86400000);
+                    d += (prevIdx === null || weekGap ? "M " : "L ") + x.toFixed(1) + " " + y.toFixed(1) + " ";
+                    dots += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.5" fill="' + s.color + '"><title>' +
+                        escapeHTML(s.label + " (" + row.week_start + "): " + raw) + "</title></circle>";
+                    prevIdx = idx;
+                });
+                if (snapshots.length > 1 && d.includes("L ")) {
+                    svg += '<path d="' + d.trim() + '" fill="none" stroke="' + s.color + '" stroke-width="2" />';
+                }
+                svg += dots;
+            });
+
+            // X labels (first and last week)
+            if (snapshots.length >= 1) {
+                svg += '<text x="' + xOf(0).toFixed(1) + '" y="' + (height - 8) + '" font-size="9" text-anchor="' + (snapshots.length === 1 ? "middle" : "start") + '" fill="currentColor">' + escapeHTML(snapshots[0].week_start) + "</text>";
+            }
+            if (snapshots.length > 1) {
+                svg += '<text x="' + xOf(snapshots.length - 1).toFixed(1) + '" y="' + (height - 8) + '" font-size="9" text-anchor="end" fill="currentColor">' + escapeHTML(snapshots[snapshots.length - 1].week_start) + "</text>";
+            }
+            svg += "</svg>";
+
+            const legend = '<div class="gantt-legend" style="margin:4px 0 0 0;">' + seriesDefs.map(s =>
+                '<span class="gantt-legend-item"><span class="gantt-swatch" style="background:' + s.color + ';"></span>' + escapeHTML(s.label) + "</span>"
+            ).join("") + "</div>";
+
+            return '<div class="card" style="padding:10px;"><strong style="font-size:12px;">' + escapeHTML(title) + "</strong>" + svg + legend + "</div>";
+        }
+
+        function renderProjectTrendsHtml(snapData) {
+            let html = '<h3 style="margin-top:0;">Weekly Trends</h3>';
+            if (!snapData || snapData.snapshots_available === false) {
+                return html + '<div class="empty-state">Weekly snapshots are not enabled on this database.</div>';
+            }
+            const snaps = snapData.snapshots || [];
+            if (!snaps.length) {
+                return html + '<div class="empty-state">No weekly snapshots captured yet.</div>';
+            }
+            const th = snapData.thresholds || {};
+            const warnLine = th.spi_warn !== undefined ? Number(th.spi_warn) : WARN_INDEX_THRESHOLD;
+            html += '<p style="font-size:12px;color:var(--text-muted);margin:0 0 10px 0;">Showing ' + escapeHTML(snaps.length) +
+                " weekly snapshot" + (snaps.length === 1 ? "" : "s") + ". Missing values and skipped weeks appear as gaps.</p>";
+            html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;">';
+            html += renderTrendSeriesSvg("Progress (%)", snaps, [
+                { key: "planned_progress_pct", label: "Planned", color: "var(--primary)" },
+                { key: "actual_progress_pct", label: "Actual", color: "var(--success)" }
+            ], null);
+            html += renderTrendSeriesSvg("Cost vs Budget (₹)", snaps, [
+                { key: "bac", label: "Budget (BAC)", color: "#64748b" },
+                { key: "actual_cost", label: "Actual Cost", color: "var(--primary)" }
+            ], null);
+            html += renderTrendSeriesSvg("Schedule & Cost Indexes (SPI / CPI)", snaps, [
+                { key: "spi", label: "SPI", color: "var(--primary)" },
+                { key: "cpi", label: "CPI", color: "var(--success)" }
+            ], warnLine);
+            html += "</div>";
+
+            html += '<details class="evm-details"><summary>Snapshot history (' + escapeHTML(snaps.length) + ")</summary>" +
+                '<div class="table-wrap" style="margin-top:8px;"><table><thead><tr><th>Week</th><th>As Of</th><th>Health</th><th>Planned %</th><th>Actual %</th><th>Budget</th><th>Actual Cost</th><th>SPI</th><th>CPI</th></tr></thead><tbody>';
+            snaps.forEach(r => {
+                html += "<tr><td>" + escapeHTML(r.week_start) + "</td><td>" + escapeHTML(r.as_of_date) + "</td><td>" + renderHealthPill(r.health) + "</td>" +
+                    "<td>" + escapeHTML(r.planned_progress_pct !== null ? r.planned_progress_pct + "%" : "Not reported") + "</td>" +
+                    "<td>" + escapeHTML(r.actual_progress_pct !== null ? r.actual_progress_pct + "%" : "Not reported") + "</td>" +
+                    "<td>" + escapeHTML(r.bac !== null ? fmtInrDisplay(r.bac) : "Not reported") + "</td>" +
+                    "<td>" + escapeHTML(r.actual_cost !== null ? fmtInrDisplay(r.actual_cost) : "Not reported") + "</td>" +
+                    "<td>" + escapeHTML(r.spi !== null ? r.spi : "Not reported") + "</td>" +
+                    "<td>" + escapeHTML(r.cpi !== null ? r.cpi : "Not reported") + "</td></tr>";
+            });
+            html += "</tbody></table></div></details>";
             return html;
         }
 
