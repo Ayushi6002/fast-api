@@ -28,6 +28,7 @@ from analytics import build_router
 from portfolio import build_router as build_portfolio_router
 from executive import build_router as build_executive_router
 from actions import build_router as build_actions_router
+from assistant import build_router as build_assistant_router
 
 from auth import (
     hash_password,
@@ -1034,3 +1035,6 @@ app.include_router(build_executive_router(get_current_user, lambda: get_connecti
 
 
 app.include_router(build_actions_router(get_current_user, lambda: get_connection()))
+
+
+app.include_router(build_assistant_router(get_current_user, lambda: get_connection()))

@@ -1885,7 +1885,9 @@
                 }
                 actionsCache = data.items || [];
                 if (!actionsCache.length) {
-                    body.innerHTML = '<div class="empty-state">No action items match the current filters. Click <strong>Refresh Alerts</strong> to sync today\'s alerts.</div>';
+                    body.innerHTML = st
+                        ? '<div class="empty-state">No items with status ' + escapeHTML(st) + '.</div>'
+                        : '<div class="empty-state">No action items match the current filters. Click <strong>Refresh Alerts</strong> to sync today\'s alerts.</div>';
                     return;
                 }
 
