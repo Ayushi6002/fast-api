@@ -7,11 +7,11 @@ import uvicorn
 playwright = pytest.importorskip("playwright.sync_api")
 
 import main  # noqa: E402
-from conftest import PASSWORD, register  # noqa: E402
+from conftest import PASSWORD, create_user  # noqa: E402
 
 
 def test_ui_routes_smoke(client):
-    assert register(client).status_code == 201
+    create_user()
     server = uvicorn.Server(uvicorn.Config(main.app, host="127.0.0.1", port=8765, log_level="error"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -31,7 +31,7 @@ def test_ui_routes_smoke(client):
             page.click("#login_submit_btn")
             page.wait_for_selector("#app_shell:not(.hidden)")
 
-            for route in ("analytics", "employees", "projects", "reports", "data-quality"):
+            for route in ("executive", "actions", "analytics", "employees", "workload", "projects", "risks", "reports", "data-quality"):
                 page.click(f'.nav-item[data-route="{route}"]')
                 page.wait_for_timeout(200)
                 for tbl in page.locator(f"#view_{route} table").all():

@@ -1,9 +1,14 @@
+from contextlib import asynccontextmanager
+import json
+import logging
+import re
 import time
+import uuid
 
 import psycopg
 
 from fastapi import FastAPI, HTTPException, Depends, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import (
     OAuth2PasswordRequestForm,
     OAuth2PasswordBearer
@@ -18,8 +23,12 @@ from models import (
     ProjectReportResponse,
     UserRegister,
 )
-from database import get_connection
+from database import close_pool, get_connection
 from analytics import build_router
+from portfolio import build_router as build_portfolio_router
+from executive import build_router as build_executive_router
+from actions import build_router as build_actions_router
+from assistant import build_router as build_assistant_router
 
 from auth import (
     hash_password,
@@ -28,8 +37,95 @@ from auth import (
     verify_access_token
 )
 
+_SAFE_REQUEST_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
-app = FastAPI()
+
+class _JsonLogFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        payload = {
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        for key in ("request_id", "method", "path", "status_code", "exc_type"):
+            val = getattr(record, key, None)
+            if val is not None:
+                payload[key] = val
+        return json.dumps(payload)
+
+
+def _configure_logging() -> logging.Logger:
+    logger = logging.getLogger("app")
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(_JsonLogFormatter())
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+        logger.propagate = False
+    return logger
+
+
+app_logger = _configure_logging()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    try:
+        yield
+    finally:
+        close_pool()
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+@app.middleware("http")
+async def request_id_and_error_logging_middleware(request: Request, call_next):
+    incoming_id = request.headers.get("X-Request-ID", "")
+    request_id = incoming_id if _SAFE_REQUEST_ID.match(incoming_id) else uuid.uuid4().hex
+    request.state.request_id = request_id
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        # Never log headers, Authorization tokens, cookies, or request bodies.
+        app_logger.error(
+            "Unhandled server error",
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.url.path,
+                "status_code": 500,
+                "exc_type": type(exc).__name__,
+            },
+        )
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Internal server error", "request_id": request_id},
+            headers={"X-Request-ID": request_id},
+        )
+    response.headers["X-Request-ID"] = request_id
+    return response
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    request_id = getattr(request.state, "request_id", uuid.uuid4().hex)
+    app_logger.error(
+        "Unhandled server error",
+        extra={
+            "request_id": request_id,
+            "method": request.method,
+            "path": request.url.path,
+            "status_code": 500,
+            "exc_type": type(exc).__name__,
+        },
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error", "request_id": request_id},
+        headers={"X-Request-ID": request_id},
+    )
 
 
 # ==================================================
@@ -90,7 +186,7 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
     try:
         cursor.execute(
             """
-            SELECT id, username, email, is_active
+            SELECT id, username, email, is_active, role
             FROM users
             WHERE id = %s
             """,
@@ -108,7 +204,8 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
         return {
             "id": user[0],
             "username": user[1],
-            "email": user[2]
+            "email": user[2],
+            "role": user[4],
         }
 
     finally:
@@ -123,6 +220,26 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
 @app.get("/")
 def home():
     return FileResponse("employee_ui.html")
+
+
+@app.get("/health/db")
+def db_health(current_user: dict = Depends(get_current_user)):
+    """Safe diagnostic returning active database name and portfolio schema readiness."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        conn.read_only = True
+        cursor.execute(
+            "SELECT current_database(), to_regclass('public.project_plans') IS NOT NULL"
+        )
+        row = cursor.fetchone()
+        return {
+            "database": row[0],
+            "portfolio_schema_ready": bool(row[1]),
+        }
+    finally:
+        cursor.close()
+        conn.close()
 
 
 
@@ -213,12 +330,24 @@ def reactivate_employee(
     
 
 
+def require_admin(current_user: dict = Depends(get_current_user)):
+    if current_user.get("role") != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required"
+        )
+    return current_user
+
+
 # ==================================================
-# 1. USER REGISTRATION
+# 1. USER REGISTRATION (ADMIN ONLY)
 # ==================================================
 
 @app.post("/auth/register", status_code=201)
-def register_user(user: UserRegister):
+def register_user(
+    user: UserRegister,
+    _admin: dict = Depends(require_admin),
+):
 
     conn = get_connection()
     cursor = conn.cursor()
@@ -897,3 +1026,15 @@ def delete_employee(
 
 
 app.include_router(build_router(get_current_user, lambda: get_connection()))
+
+
+app.include_router(build_portfolio_router(get_current_user, lambda: get_connection()))
+
+
+app.include_router(build_executive_router(get_current_user, lambda: get_connection()))
+
+
+app.include_router(build_actions_router(get_current_user, lambda: get_connection()))
+
+
+app.include_router(build_assistant_router(get_current_user, lambda: get_connection()))

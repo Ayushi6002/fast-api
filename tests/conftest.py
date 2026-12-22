@@ -64,11 +64,18 @@ def sql(query, params=None):
         return cur.fetchall() if cur.description else None
 
 
+from scripts.migrate import run_migrations  # noqa: E402
+
+
 @pytest.fixture(scope="session", autouse=True)
 def schema():
-    # Safety guard: this suite drops tables.
+    # Safety guard: this suite drops schemas.
     assert DB["dbname"].endswith("_test"), "Refusing to run on a non-test database"
-    sql(SCHEMA)
+    assert DB["host"] in ("localhost", "127.0.0.1"), "Refusing to run on a non-local database"
+    with connect() as conn:
+        with conn.transaction():
+            conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+        run_migrations(conn, direction="up")
 
 
 @pytest.fixture(autouse=True)
@@ -84,9 +91,23 @@ def client():
     return TestClient(main.app, raise_server_exceptions=False)
 
 
-def register(client, username="tester", email="tester@example.com", password=PASSWORD):
-    return client.post("/auth/register", json={
-        "username": username, "email": email, "password": password})
+def create_user(username="tester", email="tester@example.com", password=PASSWORD, role="management"):
+    pw_hash = auth.hash_password(password)
+    sql(
+        """
+        INSERT INTO users (username, email, password_hash, role, is_active)
+        VALUES (%s, %s, %s, %s, TRUE)
+        """,
+        (username, email.lower(), pw_hash, role),
+    )
+
+
+def register(client, username="tester", email="tester@example.com", password=PASSWORD, headers=None):
+    return client.post(
+        "/auth/register",
+        headers=headers,
+        json={"username": username, "email": email, "password": password},
+    )
 
 
 def login(client, username="tester", password=PASSWORD):
@@ -94,11 +115,19 @@ def login(client, username="tester", password=PASSWORD):
 
 
 @pytest.fixture
-def headers(client):
-    reg_resp = register(client)
-    assert reg_resp.status_code == 201, (
-        f"Register failed: status={reg_resp.status_code}, detail={reg_resp.json().get('detail')}"
+def admin_headers(client):
+    create_user(username="admin_user", email="admin@example.com", password=PASSWORD, role="admin")
+    login_resp = login(client, username="admin_user", password=PASSWORD)
+    assert login_resp.status_code == 200, (
+        f"Admin login failed: status={login_resp.status_code}, detail={login_resp.json().get('detail')}"
     )
+    body = login_resp.json()
+    return {"Authorization": f"Bearer {body['access_token']}"}
+
+
+@pytest.fixture
+def headers(client):
+    create_user(username="tester", email="tester@example.com", password=PASSWORD, role="management")
     login_resp = login(client)
     assert login_resp.status_code == 200, (
         f"Login failed: status={login_resp.status_code}, detail={login_resp.json().get('detail')}"

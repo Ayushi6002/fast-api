@@ -90,61 +90,91 @@ def test_deleted_user_token_rejected(client, headers):
 VALID_USER = {"username": "tester", "email": "tester@example.com", "password": PASSWORD}
 
 
+def test_register_requires_auth(client):
+    assert client.post("/auth/register", json=VALID_USER).status_code == 401
+    assert client.post(
+        "/auth/register",
+        headers={"Authorization": "Bearer invalid-token"},
+        json=VALID_USER,
+    ).status_code == 401
+
+
+def test_register_rejects_non_admin(client, headers):
+    r = client.post("/auth/register", headers=headers, json={
+        "username": "newuser", "email": "newuser@example.com", "password": PASSWORD
+    })
+    assert r.status_code == 403
+
+
+def test_register_allows_admin(client, admin_headers):
+    r = client.post("/auth/register", headers=admin_headers, json={
+        "username": "newuser", "email": "newuser@example.com", "password": PASSWORD
+    })
+    assert r.status_code == 201
+    assert r.json()["user"]["username"] == "newuser"
+    role = sql("SELECT role FROM users WHERE username = %s", ("newuser",))[0][0]
+    assert role == "management"
+
+
 @pytest.mark.parametrize("change", [
     {"username": "ab"}, {"username": "a" * 51}, {"username": ""}, {"username": None},
     {"username": 12345}, {"email": "plain"}, {"email": "a@"}, {"email": "@b.com"},
     {"email": None}, {"password": "short7!"}, {"password": ""}, {"password": None},
     {"password": 12345678},
 ])
-def test_register_invalid_field(client, change):
-    assert client.post("/auth/register", json={**VALID_USER, **change}).status_code == 422
+def test_register_invalid_field(client, admin_headers, change):
+    assert client.post("/auth/register", headers=admin_headers, json={**VALID_USER, **change}).status_code == 422
 
 
 @pytest.mark.parametrize("missing", ["username", "email", "password"])
-def test_register_missing_field(client, missing):
+def test_register_missing_field(client, admin_headers, missing):
     body = {k: v for k, v in VALID_USER.items() if k != missing}
-    assert client.post("/auth/register", json=body).status_code == 422
+    assert client.post("/auth/register", headers=admin_headers, json=body).status_code == 422
 
 
 @pytest.mark.parametrize("raw", [b"", b"{bad json", b"[]", b"null"])
-def test_register_bad_body(client, raw):
-    r = client.post("/auth/register", content=raw, headers={"Content-Type": "application/json"})
+def test_register_bad_body(client, admin_headers, raw):
+    r = client.post(
+        "/auth/register",
+        content=raw,
+        headers={**admin_headers, "Content-Type": "application/json"},
+    )
     assert r.status_code == 422
 
 
 @pytest.mark.parametrize("username,email", [
     ("tester", "other@example.com"), ("other", "tester@example.com"),
 ])
-def test_register_duplicate(client, username, email):
-    register(client)
-    assert register(client, username, email).status_code == 409
+def test_register_duplicate(client, admin_headers, username, email):
+    assert register(client, headers=admin_headers).status_code == 201
+    assert register(client, username, email, headers=admin_headers).status_code == 409
 
 
-def test_register_duplicate_email_case(client):
-    register(client)
-    assert register(client, "other", "TESTER@example.com").status_code == 409
+def test_register_duplicate_email_case(client, admin_headers):
+    assert register(client, headers=admin_headers).status_code == 201
+    assert register(client, "other", "TESTER@example.com", headers=admin_headers).status_code == 409
 
 
-def test_register_blank_username(client):
-    assert register(client, username="     ").status_code == 422
+def test_register_blank_username(client, admin_headers):
+    assert register(client, username="     ", headers=admin_headers).status_code == 422
 
 
-def test_register_giant_password(client):
-    assert register(client, password="a" * 100_000).status_code == 422
+def test_register_giant_password(client, admin_headers):
+    assert register(client, password="a" * 100_000, headers=admin_headers).status_code == 422
 
 
-def test_register_nul_byte(client):
-    assert register(client, username="abc\x00def").status_code == 422
+def test_register_nul_byte(client, admin_headers):
+    assert register(client, username="abc\x00def", headers=admin_headers).status_code == 422
 
 
-def test_register_email_as_username(client):
+def test_register_email_as_username(client, admin_headers):
     assert register(client, username="victim@example.com",
-                    email="attacker@example.com").status_code == 422
+                    email="attacker@example.com", headers=admin_headers).status_code == 422
 
 
-def test_squatter_cannot_block_email_login(client):
-    register(client, "victim@example.com", "attacker@example.com", "Attacker@123")
-    register(client, "victim", "victim@example.com")
+def test_squatter_cannot_block_email_login(client, admin_headers):
+    register(client, "victim@example.com", "attacker@example.com", "Attacker@123", headers=admin_headers)
+    register(client, "victim", "victim@example.com", headers=admin_headers)
     assert login(client, "victim@example.com").status_code == 200
 
 
@@ -154,8 +184,8 @@ def test_squatter_cannot_block_email_login(client):
     ("tester", "Wrong@Pass1"), ("nobody", PASSWORD), ("tester", PASSWORD.lower()),
     ("tester", PASSWORD + " "), ("' OR '1'='1", "x"), ("tester' --", "x"),
 ])
-def test_login_rejected(client, username, password):
-    register(client)
+def test_login_rejected(client, admin_headers, username, password):
+    register(client, headers=admin_headers)
     assert login(client, username, password).status_code == 401
 
 
@@ -170,20 +200,20 @@ def test_login_json_instead_of_form(client):
     assert r.status_code == 422
 
 
-def test_login_inactive_user(client):
-    register(client)
-    sql("UPDATE users SET is_active = FALSE")
+def test_login_inactive_user(client, admin_headers):
+    register(client, headers=admin_headers)
+    sql("UPDATE users SET is_active = FALSE WHERE username = 'tester'")
     assert login(client).status_code == 403
 
 
-def test_login_inactive_wrong_password(client):
-    register(client)
-    sql("UPDATE users SET is_active = FALSE")
+def test_login_inactive_wrong_password(client, admin_headers):
+    register(client, headers=admin_headers)
+    sql("UPDATE users SET is_active = FALSE WHERE username = 'tester'")
     assert login(client, password="Wrong@Pass1").status_code == 401
 
 
-def test_login_rate_limited(client):
-    register(client)
+def test_login_rate_limited(client, admin_headers):
+    register(client, headers=admin_headers)
     codes = [login(client, password="Wrong@Pass1").status_code for _ in range(20)]
     assert 429 in codes
 
