@@ -245,10 +245,51 @@ def test_actions_missing_migration_004_fallback(client, headers, monkeypatch):
     monkeypatch.setattr(main, "get_connection", make_get_conn())
     r_hist = client.get("/portfolio/actions/1/history", headers=headers)
     assert r_hist.status_code == 200
-    assert r_hist.json() == {"actions_available": False, "history": []}
+    assert r_hist.json() == {"actions_available": False, "history": [], "owner_names": {}}
 
     # POST /portfolio/actions/sync -> 503
     monkeypatch.setattr(main, "get_connection", make_get_conn())
     r_sync = client.post("/portfolio/actions/sync", headers=headers)
     assert r_sync.status_code == 503
+
+
+def test_action_history_returns_owner_names_and_handles_null(client, headers):
+    emp_a = _create_employee(client, headers, "Alice Owner")
+    emp_b = _create_employee(client, headers, "Bob <Owner>")
+    pid = _create_project(client, headers, "History Proj")
+    client.post(
+        "/portfolio/plans",
+        headers=headers,
+        json={"proj_id": pid, "status": "Active", "bac": "100000.00", "current_end_date": (date.today() - timedelta(days=3)).isoformat()},
+    )
+    assert client.post("/portfolio/actions/sync", headers=headers).status_code == 200
+    item = next(i for i in client.get("/portfolio/actions", headers=headers).json()["items"] if i["alert_code"] == "deadline_passed")
+
+    r1 = client.put(
+        f"/portfolio/actions/{item['action_id']}",
+        headers=headers,
+        json={"owner_id": emp_a, "status": "In Progress", "expected_updated_at": item["updated_at"]},
+    )
+    assert r1.status_code == 200
+
+    r2 = client.put(
+        f"/portfolio/actions/{item['action_id']}",
+        headers=headers,
+        json={"owner_id": emp_b, "action_text": "Follow up", "expected_updated_at": r1.json()["updated_at"]},
+    )
+    assert r2.status_code == 200
+
+    r3 = client.put(
+        f"/portfolio/actions/{item['action_id']}",
+        headers=headers,
+        json={"owner_id": None, "expected_updated_at": r2.json()["updated_at"]},
+    )
+    assert r3.status_code == 200
+
+    hist_res = client.get(f"/portfolio/actions/{item['action_id']}/history", headers=headers)
+    assert hist_res.status_code == 200
+    body = hist_res.json()
+    assert body["actions_available"] is True
+    assert body["owner_names"] == {str(emp_a): "Alice Owner", str(emp_b): "Bob <Owner>"}
+    assert len(body["history"]) == 4
 

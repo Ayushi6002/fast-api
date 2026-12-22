@@ -1012,6 +1012,7 @@
                 Command Center</button>
             <button type="button" class="nav-item" data-route="actions" onclick="navigate('actions')">Action
                 Centre</button>
+            <button type="button" class="nav-item" data-route="assistant" onclick="navigate('assistant')">Assistant</button>
             <button type="button" class="nav-item" data-route="analytics" onclick="navigate('analytics')">Workforce
                 Analytics</button>
             <button type="button" class="nav-item" data-route="portfolio" onclick="navigate('portfolio')">Portfolio
@@ -1109,6 +1110,32 @@
                         </div>
                         <div id="act_last_refreshed" style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">Last refreshed: Never refreshed</div>
                         <div id="actions_body"></div>
+                    </div>
+                </section>
+
+                <!-- ASSISTANT VIEW -->
+                <section id="view_assistant" class="view hidden">
+                    <div class="card">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+                            <div>
+                                <div class="breadcrumb">Overview / Assistant</div>
+                                <h1 style="margin: 0 0 4px 0; font-size: 22px;">Project Assistant</h1>
+                                <div style="color: var(--text-muted); font-size: 13px;">Ask read-only questions about current project health, budgets, milestones, and alerts.</div>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                <span class="badge badge-warn">AI-generated from current data, may be wrong</span>
+                                <button type="button" class="btn-secondary" onclick="clearAssistantChat()">Clear</button>
+                            </div>
+                        </div>
+                        <div id="assistant_error" class="hidden" style="margin-bottom:12px;padding:10px 12px;border-radius:8px;border:1px solid var(--err, #dc2626);background:rgba(220,38,38,0.08);color:var(--err, #dc2626);font-size:13px;"></div>
+                        <div id="assistant_messages" style="min-height:220px;max-height:460px;overflow-y:auto;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:12px;"></div>
+                        <form id="assistant_form" onsubmit="submitAssistantQuestion(event)" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;">
+                            <div style="flex:1 1 280px;">
+                                <label for="assistant_input" style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;">Your question (max 500 characters)</label>
+                                <input type="text" id="assistant_input" maxlength="500" autocomplete="off" placeholder="e.g. Which projects are delayed or over budget right now?" style="width:100%;">
+                            </div>
+                            <button type="submit" id="assistant_send_btn">Ask</button>
+                        </form>
                     </div>
                 </section>
 
@@ -1649,10 +1676,11 @@
         }
 
         // ===== ROUTING =====
-        const ROUTES = ["executive", "actions", "analytics", "portfolio", "projects", "timeline", "risks", "budgets", "expenses", "employees", "workload", "reports", "data-quality"];
+        const ROUTES = ["executive", "actions", "assistant", "analytics", "portfolio", "projects", "timeline", "risks", "budgets", "expenses", "employees", "workload", "reports", "data-quality"];
         const ROUTE_TITLES = {
             "executive": "Executive Command Center",
             "actions": "Action Centre",
+            "assistant": "Project Assistant",
             "analytics": "Workforce Analytics",
             "portfolio": "Portfolio Overview",
             "projects": "All Projects",
@@ -1689,6 +1717,7 @@
 
             if (route === "executive") loadExecutiveSummary();
             if (route === "actions") loadActionsView();
+            if (route === "assistant") renderAssistantMessages();
             if (route === "analytics") loadAnalytics();
             if (route === "employees") loadEmployees();
             if (route === "workload") loadWorkloadView();
@@ -1706,6 +1735,127 @@
             const route = window.location.hash.replace(/^#\/?/, "");
             renderRoute(route);
         });
+
+        // ===== ASSISTANT =====
+        let assistantHistory = [];
+        let assistantLoading = false;
+
+        function setAssistantInput(text) {
+            const input = document.getElementById("assistant_input");
+            if (!input) return;
+            input.value = text;
+            input.focus();
+        }
+
+        function clearAssistantChat() {
+            assistantHistory = [];
+            const errEl = document.getElementById("assistant_error");
+            if (errEl) {
+                errEl.classList.add("hidden");
+                errEl.textContent = "";
+            }
+            renderAssistantMessages();
+        }
+
+        function renderAssistantMessages() {
+            const box = document.getElementById("assistant_messages");
+            if (!box) return;
+            if (!assistantHistory.length && !assistantLoading) {
+                box.innerHTML =
+                    '<div class="empty-state" style="padding:20px 12px;">' +
+                    '<div style="font-weight:600;margin-bottom:6px;">No questions asked yet</div>' +
+                    '<div style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">The assistant answers only from current portfolio data (names, health, progress, budgets, and alerts). No salaries or emails are sent.</div>' +
+                    '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
+                    '<button type="button" class="btn-secondary" onclick="setAssistantInput(\'Which projects are delayed right now?\')">Which projects are delayed right now?</button>' +
+                    '<button type="button" class="btn-secondary" onclick="setAssistantInput(\'Summarize the top management alerts.\')">Summarize the top management alerts.</button>' +
+                    '<button type="button" class="btn-secondary" onclick="setAssistantInput(\'Which projects are over budget?\')">Which projects are over budget?</button>' +
+                    '</div></div>';
+                return;
+            }
+            let html = "";
+            assistantHistory.forEach(msg => {
+                if (msg.role === "user") {
+                    html +=
+                        '<div style="display:flex;justify-content:flex-end;margin-bottom:10px;">' +
+                        '<div style="max-width:80%;padding:9px 12px;border-radius:10px;background:var(--primary);color:#fff;font-size:13px;white-space:pre-wrap;word-break:break-word;">' +
+                        escapeHTML(msg.text) +
+                        '</div></div>';
+                } else {
+                    let queryLine = "";
+                    if (Array.isArray(msg.queries_used)) {
+                        if (msg.queries_used.length === 0) {
+                            queryLine = '<div style="font-size:11px;color:var(--text-muted);margin-top:6px;">Query used: none</div>';
+                        } else {
+                            const formatted = msg.queries_used.map(q => {
+                                const args = q.args && typeof q.args === "object"
+                                    ? Object.entries(q.args).map(([k, v]) => k + "=" + JSON.stringify(v)).join(", ")
+                                    : "";
+                                return (q.tool || "") + "(" + args + ")";
+                            }).join("; ");
+                            queryLine = '<div style="font-size:11px;color:var(--text-muted);margin-top:6px;word-break:break-word;">Query used: ' + escapeHTML(formatted) + '</div>';
+                        }
+                    }
+                    const meta = msg.as_of
+                        ? '<div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Data as of ' + escapeHTML(msg.as_of) + ' &middot; ' + escapeHTML(msg.disclaimer || "AI-generated from current data, may be wrong.") + '</div>'
+                        : "";
+                    html +=
+                        '<div style="display:flex;justify-content:flex-start;margin-bottom:10px;">' +
+                        '<div style="max-width:85%;padding:9px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--border);color:var(--text);font-size:13px;white-space:pre-wrap;word-break:break-word;">' +
+                        escapeHTML(msg.text) + queryLine + meta +
+                        '</div></div>';
+                }
+            });
+            if (assistantLoading) {
+                html += '<div style="font-size:13px;color:var(--text-muted);padding:6px 4px;">Thinking&hellip;</div>';
+            }
+            box.innerHTML = html;
+            box.scrollTop = box.scrollHeight;
+        }
+
+        async function submitAssistantQuestion(event) {
+            event.preventDefault();
+            if (assistantLoading) return;
+            const input = document.getElementById("assistant_input");
+            const btn = document.getElementById("assistant_send_btn");
+            const errEl = document.getElementById("assistant_error");
+            const question = (input ? input.value : "").trim();
+            if (!question) return;
+
+            if (errEl) {
+                errEl.classList.add("hidden");
+                errEl.textContent = "";
+            }
+            assistantHistory.push({ role: "user", text: question });
+            if (input) input.value = "";
+            assistantLoading = true;
+            if (btn) btn.disabled = true;
+            renderAssistantMessages();
+
+            try {
+                const res = await apiRequest(BASE_URL + "/portfolio/assistant/ask", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ question })
+                });
+                const data = await parseApiResponse(res, "Assistant request failed.");
+                assistantHistory.push({
+                    role: "assistant",
+                    text: data.answer || "",
+                    as_of: data.as_of || "",
+                    queries_used: Array.isArray(data.queries_used) ? data.queries_used : [],
+                    disclaimer: data.disclaimer || ""
+                });
+            } catch (err) {
+                if (errEl) {
+                    errEl.textContent = err.message || "Assistant request failed.";
+                    errEl.classList.remove("hidden");
+                }
+            } finally {
+                assistantLoading = false;
+                if (btn) btn.disabled = false;
+                renderAssistantMessages();
+            }
+        }
 
         // ===== ACTION CENTRE =====
         let actionsCache = [];
@@ -1759,13 +1909,13 @@
 
                     const ownerHtml = a.owner_id !== null
                         ? escapeHTML(a.owner_name || ("Employee #" + a.owner_id)) + (a.owner_active === false ? ' <span class="badge badge-warn">Inactive owner</span>' : "")
-                        : '<span style="color:var(--text-muted);">Not reported</span>';
+                        : '<span style="color:var(--text-muted);">Unassigned</span>';
                     const actionHtml = a.action_text
                         ? escapeHTML(a.action_text)
-                        : '<span style="color:var(--text-muted);">Not reported</span>';
+                        : '<span style="color:var(--text-muted);">No action yet</span>';
                     const dueHtml = a.due_date
                         ? escapeHTML(a.due_date)
-                        : '<span style="color:var(--text-muted);">Not reported</span>';
+                        : '<span style="color:var(--text-muted);">No due date</span>';
                     const stCls = a.status === "Resolved" ? "badge-ok" : (a.status === "Blocked" ? "badge-err" : (a.status === "In Progress" ? "badge-warn" : ""));
 
                     html += "<tr>" +
@@ -1814,7 +1964,7 @@
                 activeEmpOptionsCache = [];
             }
 
-            let ownerOpts = '<option value="">Not reported</option>';
+            let ownerOpts = '<option value="">Unassigned</option>';
             if (item.owner_id !== null && item.owner_active === false) {
                 ownerOpts += '<option value="' + Number(item.owner_id) + '" selected>' + escapeHTML((item.owner_name || ("Employee #" + item.owner_id)) + " (Inactive owner)") + "</option>";
             }
@@ -1826,8 +1976,15 @@
                 '<option value="' + s + '"' + (item.status === s ? " selected" : "") + ">" + s + "</option>"
             ).join("");
 
+            const rawReason = String(item.reason || "");
+            const projPrefix = String(item.proj_name || "") + " ";
+            const displayReason = (item.proj_name && rawReason.startsWith(projPrefix))
+                ? "This project " + rawReason.slice(projPrefix.length)
+                : rawReason;
+
             openModal("Edit Action Item",
-                '<div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;"><strong>' + escapeHTML(item.proj_name) + ":</strong> " + escapeHTML(item.reason) + "</div>" +
+                '<h3 style="margin:0 0 4px 0;font-size:15px;color:var(--text);overflow-wrap:anywhere;">' + escapeHTML(item.proj_name) + "</h3>" +
+                '<div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;overflow-wrap:anywhere;">' + escapeHTML(displayReason) + "</div>" +
                 '<label for="act_edit_owner">Owner</label><select id="act_edit_owner">' + ownerOpts + "</select>" +
                 '<label for="act_edit_text">Action</label><textarea id="act_edit_text" rows="3" style="width:100%;box-sizing:border-box;">' + escapeHTML(item.action_text || "") + "</textarea>" +
                 '<label for="act_edit_due">Due Date</label><input type="date" id="act_edit_due" value="' + escapeHTML(item.due_date || "") + '">' +
@@ -1862,21 +2019,120 @@
             }
         }
 
+        function formatActionHistoryEvent(eventType) {
+            const labels = {
+                "created": "Created",
+                "updated": "Updated",
+                "alert_reopened": "Reopened",
+                "alert_no_longer_raised": "Alert cleared"
+            };
+            return labels[eventType] || String(eventType || "Event");
+        }
+
+        function formatActionHistoryFieldLabel(key) {
+            const labels = {
+                "owner_id": "Owner",
+                "action_text": "Action",
+                "due_date": "Due Date",
+                "status": "Status",
+                "severity": "Severity",
+                "is_active_alert": "Alert active"
+            };
+            return labels[key] || String(key).replace(/_/g, " ");
+        }
+
+        function formatActionHistoryValue(key, val, ownerNames) {
+            if (key === "owner_id") {
+                if (val === null || val === undefined || val === "") return "Unassigned";
+                const name = ownerNames && ownerNames[String(val)];
+                return name ? String(name) : ("Employee #" + String(val));
+            }
+            if (key === "action_text") {
+                return (val === null || val === undefined || val === "") ? "No action yet" : String(val);
+            }
+            if (key === "due_date") {
+                return (val === null || val === undefined || val === "") ? "No due date" : String(val);
+            }
+            if (key === "is_active_alert") {
+                if (val === null || val === undefined) return "Unknown";
+                return val ? "Yes" : "No";
+            }
+            if (val === null || val === undefined || val === "") return "None";
+            return typeof val === "object" ? JSON.stringify(val) : String(val);
+        }
+
+        function renderActionHistoryChangesHtml(h, ownerNames) {
+            const oldVals = (h.old_values && typeof h.old_values === "object") ? h.old_values : {};
+            const newVals = (h.new_values && typeof h.new_values === "object") ? h.new_values : {};
+
+            if (h.event_type === "created") {
+                const parts = Object.keys(newVals).map(k => {
+                    return escapeHTML(formatActionHistoryFieldLabel(k)) + ": " +
+                        escapeHTML(formatActionHistoryValue(k, newVals[k], ownerNames));
+                });
+                const summary = parts.length
+                    ? "Action item created (" + parts.join(", ") + ")"
+                    : "Action item created";
+                return '<div style="white-space:normal;overflow-wrap:anywhere;">' + summary + "</div>";
+            }
+
+            const preferredOrder = ["status", "owner_id", "action_text", "due_date", "severity", "is_active_alert"];
+            const allKeys = Array.from(new Set([...Object.keys(oldVals), ...Object.keys(newVals)]));
+            allKeys.sort((a, b) => {
+                const ia = preferredOrder.indexOf(a);
+                const ib = preferredOrder.indexOf(b);
+                if (ia !== -1 && ib !== -1) return ia - ib;
+                if (ia !== -1) return -1;
+                if (ib !== -1) return 1;
+                return a.localeCompare(b);
+            });
+
+            const lines = [];
+            allKeys.forEach(k => {
+                const oldRaw = Object.prototype.hasOwnProperty.call(oldVals, k) ? oldVals[k] : undefined;
+                const newRaw = Object.prototype.hasOwnProperty.call(newVals, k) ? newVals[k] : undefined;
+                if (JSON.stringify(oldRaw) === JSON.stringify(newRaw)) return;
+                const label = formatActionHistoryFieldLabel(k);
+                const oldText = formatActionHistoryValue(k, oldRaw, ownerNames);
+                const newText = formatActionHistoryValue(k, newRaw, ownerNames);
+                lines.push(
+                    '<div style="white-space:normal;overflow-wrap:anywhere;margin-bottom:2px;">' +
+                    '<strong>' + escapeHTML(label) + ":</strong> " +
+                    escapeHTML(oldText) + " &rarr; " + escapeHTML(newText) +
+                    "</div>"
+                );
+            });
+
+            if (!lines.length) {
+                return '<div style="color:var(--text-muted);white-space:normal;overflow-wrap:anywhere;">No visible changes</div>';
+            }
+            return lines.join("");
+        }
+
         async function openActionHistoryModal(actionId) {
             try {
                 const res = await apiRequest(BASE_URL + "/portfolio/actions/" + actionId + "/history");
                 const data = await parseApiResponse(res, "Failed to load history.");
                 const rows = data.history || [];
+                const ownerNames = (data.owner_names && typeof data.owner_names === "object") ? data.owner_names : {};
                 let bodyHtml = "";
                 if (!rows.length) {
                     bodyHtml = '<div class="empty-state">No history entries recorded.</div>';
                 } else {
-                    bodyHtml = '<div class="table-wrap"><table><thead><tr><th>When</th><th>Event</th><th>By</th><th>Changes</th></tr></thead><tbody>' +
+                    bodyHtml = '<div class="table-wrap" style="overflow-x:hidden;"><table style="width:100%;table-layout:fixed;"><thead><tr>' +
+                        '<th style="width:22%;">When</th><th style="width:15%;">Event</th><th style="width:16%;">By</th><th style="width:47%;">Changes</th>' +
+                        "</tr></thead><tbody>" +
                         rows.map(h => {
                             const when = h.changed_at ? new Date(h.changed_at).toLocaleString() : "-";
                             const by = h.changed_by_username || "System";
-                            const diffStr = JSON.stringify(h.new_values || {});
-                            return "<tr><td>" + escapeHTML(when) + "</td><td>" + escapeHTML(h.event_type) + "</td><td>" + escapeHTML(by) + "</td><td style=\"font-size:11px;\">" + escapeHTML(diffStr) + "</td></tr>";
+                            const eventLabel = formatActionHistoryEvent(h.event_type);
+                            const changesHtml = renderActionHistoryChangesHtml(h, ownerNames);
+                            return "<tr>" +
+                                '<td style="white-space:normal;overflow-wrap:anywhere;">' + escapeHTML(when) + "</td>" +
+                                '<td style="white-space:normal;overflow-wrap:anywhere;">' + escapeHTML(eventLabel) + "</td>" +
+                                '<td style="white-space:normal;overflow-wrap:anywhere;">' + escapeHTML(by) + "</td>" +
+                                '<td style="font-size:12px;white-space:normal;overflow-wrap:anywhere;">' + changesHtml + "</td>" +
+                                "</tr>";
                         }).join("") + "</tbody></table></div>";
                 }
                 openModal("Action Item History", bodyHtml + '<div class="modal-actions"><button type="button" class="secondary" onclick="closeModal()">Close</button></div>');

@@ -441,7 +441,7 @@ def build_router(get_current_user: Callable, get_connection: Callable) -> APIRou
             conn.read_only = True
             with conn.cursor() as cur:
                 if not _table_exists(cur):
-                    return {"actions_available": False, "history": []}
+                    return {"actions_available": False, "history": [], "owner_names": {}}
 
                 cur.execute("SELECT 1 FROM action_items WHERE action_id = %s", (action_id,))
                 if not cur.fetchone():
@@ -460,8 +460,27 @@ def build_router(get_current_user: Callable, get_connection: Callable) -> APIRou
                 )
                 rows = cur.fetchall()
 
+                owner_ids: set[int] = set()
+                for r in rows:
+                    for vals in (r[4], r[5]):
+                        if isinstance(vals, dict):
+                            oid = vals.get("owner_id")
+                            if isinstance(oid, int) and not isinstance(oid, bool):
+                                owner_ids.add(oid)
+
+                owner_names: dict[str, str] = {}
+                if owner_ids:
+                    cur.execute(
+                        "SELECT id, name FROM employees WHERE id = ANY(%s)",
+                        (sorted(owner_ids),),
+                    )
+                    for emp_id, emp_name in cur.fetchall():
+                        if emp_name is not None:
+                            owner_names[str(emp_id)] = emp_name
+
             return {
                 "actions_available": True,
+                "owner_names": owner_names,
                 "history": [
                     {
                         "history_id": r[0],
