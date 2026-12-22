@@ -1010,6 +1010,8 @@
             <div class="nav-group-label">Overview</div>
             <button type="button" class="nav-item" data-route="executive" onclick="navigate('executive')">Executive
                 Command Center</button>
+            <button type="button" class="nav-item" data-route="actions" onclick="navigate('actions')">Action
+                Centre</button>
             <button type="button" class="nav-item" data-route="analytics" onclick="navigate('analytics')">Workforce
                 Analytics</button>
             <button type="button" class="nav-item" data-route="portfolio" onclick="navigate('portfolio')">Portfolio
@@ -1073,6 +1075,40 @@
                         </div>
                         <div id="exec_viewing_as_of" style="font-size:12px;color:var(--text-muted);margin-bottom:12px;"></div>
                         <div id="executive_body"></div>
+                    </div>
+                </section>
+
+                <!-- ACTION CENTRE VIEW -->
+                <section id="view_actions" class="view hidden">
+                    <div class="card">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+                            <div>
+                                <div class="breadcrumb">Overview / Action Centre</div>
+                                <h1 style="margin: 0 0 4px 0; font-size: 22px;">Action Centre</h1>
+                                <div style="color: var(--text-muted); font-size: 13px;">What needs doing today — built from live executive alerts (sorted by severity, then due date)</div>
+                            </div>
+                            <div class="toolbar no-print" style="margin:0;align-items:flex-end;">
+                                <div>
+                                    <label for="act_status_filter">Status</label>
+                                    <select id="act_status_filter" onchange="loadActionsView()">
+                                        <option value="">All</option>
+                                        <option value="Open">Open</option>
+                                        <option value="In Progress">In Progress</option>
+                                        <option value="Blocked">Blocked</option>
+                                        <option value="Resolved">Resolved</option>
+                                    </select>
+                                </div>
+                                <div style="flex:0 0 auto;display:flex;align-items:center;gap:6px;padding-bottom:6px;">
+                                    <input type="checkbox" id="act_show_cleared" onchange="loadActionsView()" style="width:auto;">
+                                    <label for="act_show_cleared" style="margin:0;font-size:12px;">Show alerts no longer raised</label>
+                                </div>
+                                <div style="flex:0 0 auto;">
+                                    <button type="button" id="act_refresh_btn" onclick="syncActionsNow()">Refresh Alerts</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="act_last_refreshed" style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">Last refreshed: Never refreshed</div>
+                        <div id="actions_body"></div>
                     </div>
                 </section>
 
@@ -1613,9 +1649,10 @@
         }
 
         // ===== ROUTING =====
-        const ROUTES = ["executive", "analytics", "portfolio", "projects", "timeline", "risks", "budgets", "expenses", "employees", "workload", "reports", "data-quality"];
+        const ROUTES = ["executive", "actions", "analytics", "portfolio", "projects", "timeline", "risks", "budgets", "expenses", "employees", "workload", "reports", "data-quality"];
         const ROUTE_TITLES = {
             "executive": "Executive Command Center",
+            "actions": "Action Centre",
             "analytics": "Workforce Analytics",
             "portfolio": "Portfolio Overview",
             "projects": "All Projects",
@@ -1651,6 +1688,7 @@
             document.getElementById("page_title").textContent = ROUTE_TITLES[route];
 
             if (route === "executive") loadExecutiveSummary();
+            if (route === "actions") loadActionsView();
             if (route === "analytics") loadAnalytics();
             if (route === "employees") loadEmployees();
             if (route === "workload") loadWorkloadView();
@@ -1668,6 +1706,184 @@
             const route = window.location.hash.replace(/^#\/?/, "");
             renderRoute(route);
         });
+
+        // ===== ACTION CENTRE =====
+        let actionsCache = [];
+        let activeEmpOptionsCache = [];
+
+        async function loadActionsView() {
+            const body = document.getElementById("actions_body");
+            const lrEl = document.getElementById("act_last_refreshed");
+            if (!body) return;
+            body.innerHTML = skeletonHtml(4);
+            const st = document.getElementById("act_status_filter") ? document.getElementById("act_status_filter").value : "";
+            const showOld = document.getElementById("act_show_cleared") ? document.getElementById("act_show_cleared").checked : false;
+            const qs = new URLSearchParams();
+            qs.set("active_only", showOld ? "false" : "true");
+            if (st) qs.set("status", st);
+
+            try {
+                const res = await apiRequest(BASE_URL + "/portfolio/actions?" + qs.toString());
+                const data = await parseApiResponse(res, "Failed to load action centre.");
+                if (!data.actions_available) {
+                    if (lrEl) lrEl.textContent = "Last refreshed: Unavailable (schema not applied)";
+                    body.innerHTML = '<div class="empty-state">Action Centre is not enabled on this database (migration 004 not applied).</div>';
+                    return;
+                }
+                if (lrEl) {
+                    lrEl.textContent = "Last refreshed: " + (data.last_refreshed_at ? new Date(data.last_refreshed_at).toLocaleString() : "Never refreshed");
+                }
+                actionsCache = data.items || [];
+                if (!actionsCache.length) {
+                    body.innerHTML = '<div class="empty-state">No action items match the current filters. Click <strong>Refresh Alerts</strong> to sync today\'s alerts.</div>';
+                    return;
+                }
+
+                let html = '<div class="table-wrap"><table><thead><tr><th>Severity</th><th>Project</th><th>Problem &amp; Flags</th><th>Owner</th><th>Action</th><th>Due Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>';
+                actionsCache.forEach(a => {
+                    const sevCls = a.severity === "Critical" ? "badge-err" : (a.severity === "High" || a.severity === "Medium" ? "badge-warn" : "");
+                    const projCell = a.link_type === "project"
+                        ? '<button type="button" class="link-btn" onclick="loadProjectDetails(' + Number(a.proj_id) + ',\'overview\')">' + escapeHTML(a.proj_name) + "</button>"
+                        : '<strong>' + escapeHTML(a.proj_name) + '</strong> <span class="badge">No plan</span>';
+
+                    let flags = "";
+                    if (!a.is_active_alert) {
+                        flags += ' <span class="badge">Alert no longer raised</span>';
+                    }
+                    if (a.reopened_count > 0 && a.is_active_alert) {
+                        flags += ' <span class="badge badge-warn">Reopened</span>';
+                    }
+                    if (a.status === "Resolved" && a.is_active_alert) {
+                        flags += ' <span class="badge badge-err">Marked resolved, problem still present</span>';
+                    }
+
+                    const ownerHtml = a.owner_id !== null
+                        ? escapeHTML(a.owner_name || ("Employee #" + a.owner_id)) + (a.owner_active === false ? ' <span class="badge badge-warn">Inactive owner</span>' : "")
+                        : '<span style="color:var(--text-muted);">Not reported</span>';
+                    const actionHtml = a.action_text
+                        ? escapeHTML(a.action_text)
+                        : '<span style="color:var(--text-muted);">Not reported</span>';
+                    const dueHtml = a.due_date
+                        ? escapeHTML(a.due_date)
+                        : '<span style="color:var(--text-muted);">Not reported</span>';
+                    const stCls = a.status === "Resolved" ? "badge-ok" : (a.status === "Blocked" ? "badge-err" : (a.status === "In Progress" ? "badge-warn" : ""));
+
+                    html += "<tr>" +
+                        '<td><span class="badge ' + sevCls + '">' + escapeHTML(a.severity) + "</span></td>" +
+                        "<td>" + projCell + "</td>" +
+                        "<td><div>" + escapeHTML(a.reason) + flags + '</div><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">Hint: ' + escapeHTML(a.recommended_action) + "</div></td>" +
+                        "<td>" + ownerHtml + "</td>" +
+                        "<td>" + actionHtml + "</td>" +
+                        "<td>" + dueHtml + "</td>" +
+                        '<td><span class="badge ' + stCls + '">' + escapeHTML(a.status) + "</span></td>" +
+                        '<td style="white-space:nowrap;"><button type="button" class="secondary" onclick="openActionEditModal(' + Number(a.action_id) + ')">Edit</button> ' +
+                        '<button type="button" class="secondary" onclick="openActionHistoryModal(' + Number(a.action_id) + ')">History</button></td>' +
+                        "</tr>";
+                });
+                html += "</tbody></table></div>";
+                body.innerHTML = html;
+            } catch (err) {
+                body.innerHTML = '<div class="error-state">' + escapeHTML(err.message) + ' <button type="button" onclick="loadActionsView()">Retry</button></div>';
+            }
+        }
+
+        async function syncActionsNow() {
+            const btn = document.getElementById("act_refresh_btn");
+            if (btn) btn.disabled = true;
+            try {
+                const res = await apiRequest(BASE_URL + "/portfolio/actions/sync", { method: "POST" });
+                const d = await parseApiResponse(res, "Failed to refresh alerts.");
+                showToast("Alerts synced: " + d.created + " new, " + d.reopened + " reopened, " + d.no_longer_raised + " no longer raised.");
+                await loadActionsView();
+            } catch (err) {
+                showToast(err.message, "err");
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function openActionEditModal(actionId) {
+            const item = actionsCache.find(x => x.action_id === actionId);
+            if (!item) return;
+            try {
+                const res = await apiRequest(BASE_URL + "/employees");
+                const data = await parseApiResponse(res, "Failed to load employees.");
+                const emps = data.employees || [];
+                activeEmpOptionsCache = emps.filter(e => e[4] === true);
+            } catch (_e) {
+                activeEmpOptionsCache = [];
+            }
+
+            let ownerOpts = '<option value="">Not reported</option>';
+            if (item.owner_id !== null && item.owner_active === false) {
+                ownerOpts += '<option value="' + Number(item.owner_id) + '" selected>' + escapeHTML((item.owner_name || ("Employee #" + item.owner_id)) + " (Inactive owner)") + "</option>";
+            }
+            activeEmpOptionsCache.forEach(e => {
+                const sel = item.owner_id === e[0] ? " selected" : "";
+                ownerOpts += '<option value="' + Number(e[0]) + '"' + sel + ">" + escapeHTML(e[1] + " (" + e[2] + ")") + "</option>";
+            });
+            const statusOpts = ["Open", "In Progress", "Blocked", "Resolved"].map(s =>
+                '<option value="' + s + '"' + (item.status === s ? " selected" : "") + ">" + s + "</option>"
+            ).join("");
+
+            openModal("Edit Action Item",
+                '<div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;"><strong>' + escapeHTML(item.proj_name) + ":</strong> " + escapeHTML(item.reason) + "</div>" +
+                '<label for="act_edit_owner">Owner</label><select id="act_edit_owner">' + ownerOpts + "</select>" +
+                '<label for="act_edit_text">Action</label><textarea id="act_edit_text" rows="3" style="width:100%;box-sizing:border-box;">' + escapeHTML(item.action_text || "") + "</textarea>" +
+                '<label for="act_edit_due">Due Date</label><input type="date" id="act_edit_due" value="' + escapeHTML(item.due_date || "") + '">' +
+                '<label for="act_edit_status">Status</label><select id="act_edit_status">' + statusOpts + "</select>" +
+                '<input type="hidden" id="act_edit_expected_updated_at" value="' + escapeHTML(item.updated_at || "") + '">' +
+                '<div class="modal-actions"><button type="button" class="secondary" onclick="closeModal()">Cancel</button>' +
+                '<button type="button" onclick="saveActionEdit(' + Number(actionId) + ')">Save</button></div>'
+            );
+        }
+
+        async function saveActionEdit(actionId) {
+            const ownerRaw = document.getElementById("act_edit_owner").value;
+            const payload = {
+                owner_id: ownerRaw ? parseInt(ownerRaw, 10) : null,
+                action_text: document.getElementById("act_edit_text").value,
+                due_date: document.getElementById("act_edit_due").value || null,
+                status: document.getElementById("act_edit_status").value,
+                expected_updated_at: document.getElementById("act_edit_expected_updated_at").value
+            };
+            try {
+                const res = await apiRequest(BASE_URL + "/portfolio/actions/" + actionId, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+                await parseApiResponse(res, "Failed to update action item.");
+                closeModal();
+                showToast("Action item updated.");
+                await loadActionsView();
+            } catch (err) {
+                showToast(err.message, "err");
+            }
+        }
+
+        async function openActionHistoryModal(actionId) {
+            try {
+                const res = await apiRequest(BASE_URL + "/portfolio/actions/" + actionId + "/history");
+                const data = await parseApiResponse(res, "Failed to load history.");
+                const rows = data.history || [];
+                let bodyHtml = "";
+                if (!rows.length) {
+                    bodyHtml = '<div class="empty-state">No history entries recorded.</div>';
+                } else {
+                    bodyHtml = '<div class="table-wrap"><table><thead><tr><th>When</th><th>Event</th><th>By</th><th>Changes</th></tr></thead><tbody>' +
+                        rows.map(h => {
+                            const when = h.changed_at ? new Date(h.changed_at).toLocaleString() : "-";
+                            const by = h.changed_by_username || "System";
+                            const diffStr = JSON.stringify(h.new_values || {});
+                            return "<tr><td>" + escapeHTML(when) + "</td><td>" + escapeHTML(h.event_type) + "</td><td>" + escapeHTML(by) + "</td><td style=\"font-size:11px;\">" + escapeHTML(diffStr) + "</td></tr>";
+                        }).join("") + "</tbody></table></div>";
+                }
+                openModal("Action Item History", bodyHtml + '<div class="modal-actions"><button type="button" class="secondary" onclick="closeModal()">Close</button></div>');
+            } catch (err) {
+                showToast(err.message, "err");
+            }
+        }
 
         // ===== EXECUTIVE COMMAND CENTER =====
         const HEALTH_COLORS = {

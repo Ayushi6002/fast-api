@@ -31,7 +31,7 @@ def test_ui_routes_smoke(client):
             page.click("#login_submit_btn")
             page.wait_for_selector("#app_shell:not(.hidden)")
 
-            for route in ("executive", "analytics", "employees", "workload", "projects", "risks", "reports", "data-quality"):
+            for route in ("executive", "actions", "analytics", "employees", "workload", "projects", "risks", "reports", "data-quality"):
                 page.click(f'.nav-item[data-route="{route}"]')
                 page.wait_for_timeout(200)
                 for tbl in page.locator(f"#view_{route} table").all():
